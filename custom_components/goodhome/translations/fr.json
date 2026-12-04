@@ -144,5 +144,17 @@
         "name": "Température Hors-gel"
       }
     }
+  },
+  "services": {
+    "identify_device": {
+      "name": "Identifier l'appareil",
+      "description": "Fait clignoter un radiateur GoodHome pour le repérer.",
+      "fields": {
+        "device_id": {
+          "name": "ID de l'appareil",
+          "description": "Identifiant GoodHome du radiateur (visible dans le capteur d'informations de l'appareil)."
+        }
+      }
+    }
   }
 }

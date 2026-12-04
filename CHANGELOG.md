@@ -26,6 +26,7 @@ et ce projet adhère au [Semantic Versioning](https://semver.org/lang/fr/).
 - 🐛 Identifiants refusés au démarrage : erreur explicite au lieu d'une intégration à moitié chargée
 - 🐛 Les commandes (switch, select, number, climate) bloquaient l'appel de service jusqu'à 40 s ; la confirmation se fait maintenant en arrière-plan
 - 🐛 Un échec de commande lève une erreur visible dans l'interface au lieu d'être seulement journalisé
+- 🐛 Quand le cloud GoodHome est injoignable, les entités passent indisponibles au lieu d'afficher des valeurs périmées
 - 🐛 Le flux d'options ne s'ouvrait plus depuis HA 2025.12
 - 🐛 La valeur optimiste d'un `number` non confirmé restait affichée indéfiniment
 - 🐛 Plantage des attributs du climate quand `targetTemp` est vide

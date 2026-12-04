@@ -247,6 +247,17 @@ Les contributions sont les bienvenues ! N'hésitez pas à :
 - Proposer une pull request pour une amélioration
 - Partager vos retours d'expérience
 
+### Tests
+
+Les tests utilisent [pytest-homeassistant-custom-component](https://github.com/MatthewFlamm/pytest-homeassistant-custom-component) et tournent sous Linux (comme Home Assistant) :
+
+```bash
+pip install -r requirements_test.txt
+pytest
+```
+
+À chaque push et pull request, GitHub Actions lance les tests, `hassfest` (validation officielle de Home Assistant) et la validation HACS.
+
 ## 📄 Licence
 
 Ce projet est sous licence MIT.
