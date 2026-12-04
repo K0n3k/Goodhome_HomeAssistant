@@ -7,7 +7,7 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from .const import DOMAIN
-from .entity import GoodHomeConfirmMixin, GoodHomeDeviceMixin, async_add_devices
+from .entity import GoodHomeConfirmMixin, GoodHomeDeviceMixin, as_bool, async_add_devices
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -101,13 +101,7 @@ class GoodHomeSwitch(GoodHomeDeviceMixin, GoodHomeConfirmMixin, CoordinatorEntit
         device = self._get_device()
         if not device or not device.get("state"):
             return None
-        value = device["state"].get(self._parameter_name)
-        if value is None:
-            return None
-        if isinstance(value, bool):
-            return value
-        # Gérer les valeurs "0"/"1", 0/1 ou "true"/"false"
-        return str(value).lower() in ("1", "true")
+        return as_bool(device["state"].get(self._parameter_name))
 
     def _clear_optimistic_state(self):
         self._optimistic_state = None

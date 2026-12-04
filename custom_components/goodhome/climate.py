@@ -5,6 +5,7 @@ import asyncio
 from homeassistant.components.climate import (
     ClimateEntity,
     ClimateEntityFeature,
+    HVACAction,
     HVACMode,
     PRESET_AWAY,
     PRESET_COMFORT,
@@ -16,11 +17,22 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from .const import DEBOUNCE_DELAY, DOMAIN
-from .entity import GoodHomeConfirmMixin, GoodHomeDeviceMixin, async_add_devices
+from .entity import GoodHomeConfirmMixin, GoodHomeDeviceMixin, as_bool, async_add_devices
 
 _LOGGER = logging.getLogger(__name__)
 
 PRESET_MANUAL = "manual"
+
+# Modes du planning (utilisés quand le cloud n'envoie pas noprog)
+SCHEDULE_TARGET_MODES = (30, 60, 61)
+
+# Comme ESPHome_GoodHome : noprog (mode manuel) décide entre HEAT et AUTO,
+# targetMode 3 (hors-gel) vaut OFF, et targetMode 0 rend la main au planning.
+HVAC_PARAMETERS = {
+    HVACMode.OFF: {"noprog": True, "targetMode": 3},  # Manuel hors-gel
+    HVACMode.HEAT: {"noprog": True, "targetMode": 1},  # Manuel confort
+    HVACMode.AUTO: {"noprog": False, "targetMode": 0},  # Retour au planning
+}
 
 def _entities(coordinator, api, device):
     return [GoodHomeClimate(coordinator, api, device)]
@@ -51,7 +63,7 @@ class GoodHomeClimate(GoodHomeDeviceMixin, GoodHomeConfirmMixin, CoordinatorEnti
     _attr_supported_features = (
         ClimateEntityFeature.TARGET_TEMPERATURE | ClimateEntityFeature.PRESET_MODE
     )
-    _attr_hvac_modes = [HVACMode.HEAT, HVACMode.OFF]
+    _attr_hvac_modes = [HVACMode.AUTO, HVACMode.HEAT, HVACMode.OFF]
     _attr_preset_modes = [PRESET_COMFORT, PRESET_ECO, PRESET_MANUAL, PRESET_AWAY]
     _attr_min_temp = 7
     _attr_max_temp = 30
@@ -124,15 +136,32 @@ class GoodHomeClimate(GoodHomeDeviceMixin, GoodHomeConfirmMixin, CoordinatorEnti
         if self._pending_hvac_mode is not None:
             return self._pending_hvac_mode
         
+        return self._device_hvac_mode() or HVACMode.HEAT
+
+    def _device_hvac_mode(self) -> HVACMode | None:
+        """HVAC mode reported by the cloud, without the optimistic state."""
         device = self._get_device()
-        if device and device.get("state"):
-            mode = device["state"].get("targetMode", 1)
-            # Mode 3 = anti-gel manuel = OFF
-            # Mode 0 = default (provisoire) = considéré comme OFF aussi
-            if mode in [0, 3]:
-                return HVACMode.OFF
-            return HVACMode.HEAT
-        return HVACMode.HEAT
+        if not device or not device.get("state"):
+            return None
+        state = device["state"]
+        target_mode = state.get("targetMode")
+        if target_mode == 3:  # Hors-gel manuel
+            return HVACMode.OFF
+        manual = as_bool(state.get("noprog"))
+        if manual is None:
+            manual = target_mode not in SCHEDULE_TARGET_MODES
+        return HVACMode.HEAT if manual else HVACMode.AUTO
+
+    @property
+    def hvac_action(self) -> HVACAction | None:
+        """Heating while the radiator draws power (duty cycle above 0)."""
+        device = self._get_device()
+        duty_cycle = (device.get("state") or {}).get("dutyCycle") if device else None
+        if duty_cycle is None:
+            return None
+        if duty_cycle > 0:
+            return HVACAction.HEATING
+        return HVACAction.OFF if self.hvac_mode == HVACMode.OFF else HVACAction.IDLE
     
     @property
     def preset_mode(self):
@@ -268,18 +297,22 @@ class GoodHomeClimate(GoodHomeDeviceMixin, GoodHomeConfirmMixin, CoordinatorEnti
             check_temperature, f"{self.entity_id} temperature {temperature}", self._set_pending
         )
 
-    async def _async_send_mode(self, mode: int, description: str) -> None:
-        """Send a targetMode and confirm it in the background."""
-        success = await self.hass.async_add_executor_job(
-            self._api.set_mode, self._device_id, mode
-        )
+    async def _async_send(self, send, check, description: str) -> None:
+        """Send a command and confirm it in the background."""
+        success = await self.hass.async_add_executor_job(send)
         if not success:
             self._set_pending()
             self.async_write_ha_state()
             raise HomeAssistantError(f"GoodHome did not accept {description}")
 
-        self._async_confirm_in_background(
-            lambda: self._target_mode_is(mode), f"{self.entity_id} {description}", self._set_pending
+        self._async_confirm_in_background(check, f"{self.entity_id} {description}", self._set_pending)
+
+    async def _async_send_mode(self, mode: int, description: str) -> None:
+        """Send a targetMode and confirm it in the background."""
+        await self._async_send(
+            lambda: self._api.set_mode(self._device_id, mode),
+            lambda: self._target_mode_is(mode),
+            description,
         )
 
     def _cancel_pending_commands(self) -> None:
@@ -290,15 +323,20 @@ class GoodHomeClimate(GoodHomeDeviceMixin, GoodHomeConfirmMixin, CoordinatorEnti
 
     async def async_set_hvac_mode(self, hvac_mode: HVACMode):
         """Set new target hvac mode."""
-        # OFF = mode 3 (anti-gel manuel), HEAT = mode 1 (manuel confort)
-        mode = 3 if hvac_mode == HVACMode.OFF else 1
+        parameters = HVAC_PARAMETERS.get(hvac_mode)
+        if parameters is None:
+            raise HomeAssistantError(f"Unsupported HVAC mode: {hvac_mode}")
 
         # État optimiste : afficher immédiatement le nouveau mode
         self._cancel_pending_commands()
         self._set_pending(hvac_mode=hvac_mode)
         self.async_write_ha_state()
 
-        await self._async_send_mode(mode, f"HVAC mode {hvac_mode}")
+        await self._async_send(
+            lambda: self._api.set_parameters(self._device_id, parameters),
+            lambda: self._device_hvac_mode() == hvac_mode,
+            f"HVAC mode {hvac_mode}",
+        )
 
     async def async_set_preset_mode(self, preset_mode: str):
         """Set new preset mode."""

@@ -350,6 +350,10 @@ class GoodHomeAPI:
         """Set a generic parameter (bool stays bool, int stays int)."""
         return self._patch_state(device_id, {parameter_name: value})
 
+    def set_parameters(self, device_id, parameters: dict) -> bool:
+        """Set several parameters in one request."""
+        return self._patch_state(device_id, dict(parameters))
+
     def set_setpoint(self, device_id, temp_type, temperature) -> bool:
         """Set a temperature setpoint (comfTemp, ecoTemp, antifTemp)."""
         return self._patch_state(device_id, {temp_type: round(float(temperature), 1)})

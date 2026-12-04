@@ -148,6 +148,8 @@ def test_command_payloads() -> None:
     assert last_body() == {"parameters": {"targetMode": 9}}
     assert api.identify_device("d1")
     assert last_body() == {"parameters": {"ping": 1}}
+    assert api.set_parameters("d1", {"noprog": False, "targetMode": 0})
+    assert last_body() == {"parameters": {"noprog": False, "targetMode": 0}}
 
 
 def test_command_failure_returns_false() -> None:

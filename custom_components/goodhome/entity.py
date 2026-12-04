@@ -84,6 +84,15 @@ def rated_power_watts(state: dict, override: int | None) -> int | None:
     return override or model_power_watts(state)
 
 
+def as_bool(value) -> bool | None:
+    """Cloud booleans come as true/false, 0/1 or "0"/"1"; None if unknown."""
+    if value is None:
+        return None
+    if isinstance(value, bool):
+        return value
+    return str(value).lower() in ("1", "true")
+
+
 def _version(value) -> str | None:
     return str(value) if value not in (None, "") else None
 
