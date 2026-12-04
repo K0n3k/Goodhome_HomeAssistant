@@ -5,7 +5,7 @@ Toutes les modifications notables de ce projet seront documentées dans ce fichi
 Le format est basé sur [Keep a Changelog](https://keepachangelog.com/fr/1.0.0/),
 et ce projet adhère au [Semantic Versioning](https://semver.org/lang/fr/).
 
-## [Non publié]
+## [2.0.0] - 2026-12-04
 
 ### ⚠️ Changement incompatible
 - Les options de `select.xxx_target_mode` sont désormais des identifiants stables (`forced_comfort`, `auto_eco`…) au lieu des libellés français. L'interface les affiche traduits (français ou anglais), mais les automations qui utilisent `Forcé Confort` & co doivent être mises à jour (voir le tableau du README)
@@ -15,6 +15,9 @@ et ce projet adhère au [Semantic Versioning](https://semver.org/lang/fr/).
 - 🌐 Les modes du select sont traduits selon la langue de Home Assistant
 - 🩺 Téléchargement des diagnostics, sans email, mot de passe ni jetons
 - 🔐 Reconnexion après un changement de mot de passe GoodHome : Home Assistant demande le nouveau mot de passe au lieu d'obliger à supprimer et réajouter l'intégration (entités et réglages conservés)
+
+### Sécurité
+- 🔒 Les requêtes vers GoodHome ne suivent plus les redirections HTTP : le jeton et les identifiants ne peuvent plus être renvoyés vers un autre serveur
 
 ### Corrigé
 - 🐛 Le réglage de température du thermostat (climate) plantait : `set_temperature` était défini deux fois dans le client API

@@ -69,6 +69,23 @@ class GoodHomeAPI:
             "accept-encoding": "gzip, deflate, br",
         }
 
+    def _send(self, method: str, url: str, **kwargs) -> requests.Response:
+        """Send one HTTP request without following redirects.
+
+        The token travels in custom headers (access-token, authorization) and
+        the login in the body: requests would forward them to whatever host a
+        redirect points to. GoodHome never redirects these calls, so any 3xx
+        other than 304 (cache) is refused.
+        """
+        response = self._session.request(
+            method, url, allow_redirects=False, timeout=REQUEST_TIMEOUT, **kwargs
+        )
+        if 300 <= response.status_code < 400 and response.status_code != 304:
+            raise GoodHomeConnectionError(
+                f"GoodHome answered with an unexpected redirect (HTTP {response.status_code})"
+            )
+        return response
+
     def _is_token_expired(self) -> bool:
         """Check if token is expired or about to expire."""
         if self.token_expiry is None:
@@ -78,11 +95,11 @@ class GoodHomeAPI:
     def _post_auth(self, path: str, payload: dict) -> dict:
         """POST to an auth endpoint and return the JSON body."""
         try:
-            response = self._session.post(
+            response = self._send(
+                "POST",
                 f"{BASE_URL}{path}",
                 headers={**self._base_headers(), "content-type": "application/json"},
                 json=payload,
-                timeout=REQUEST_TIMEOUT,
             )
         except requests.RequestException as err:
             raise GoodHomeConnectionError(f"Cannot reach GoodHome: {err}") from err
@@ -163,9 +180,7 @@ class GoodHomeAPI:
         }
         base = f"{BASE_URL}/socket.io-v2/?EIO=3&transport=polling&userId={self.user_id}"
 
-        response = self._session.get(
-            f"{base}&t={self._generate_t_param()}", headers=headers, timeout=REQUEST_TIMEOUT
-        )
+        response = self._send("GET", f"{base}&t={self._generate_t_param()}", headers=headers)
         if response.status_code == 401:
             raise _Unauthorized
         if not response.ok:
@@ -182,11 +197,7 @@ class GoodHomeAPI:
         self.sid = text[start : text.find('"', start)]
 
         # Maintenir la connexion
-        self._session.get(
-            f"{base}&t={self._generate_t_param()}&sid={self.sid}",
-            headers=headers,
-            timeout=REQUEST_TIMEOUT,
-        )
+        self._send("GET", f"{base}&t={self._generate_t_param()}&sid={self.sid}", headers=headers)
 
     def _attempt(self, method, url, json, extra_headers) -> requests.Response:
         try:
@@ -199,9 +210,7 @@ class GoodHomeAPI:
             }
             if json is not None:
                 headers["content-type"] = "application/json"
-            response = self._session.request(
-                method, url, headers=headers, json=json, timeout=REQUEST_TIMEOUT
-            )
+            response = self._send(method, url, headers=headers, json=json)
         except requests.RequestException as err:
             raise GoodHomeConnectionError(f"Error talking to GoodHome: {err}") from err
         if response.status_code == 401:
