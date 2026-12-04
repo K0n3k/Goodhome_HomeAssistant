@@ -205,6 +205,9 @@ Ce sensor peut ensuite être ajouté au **tableau de bord énergie** de Home Ass
 - Vérifiez vos identifiants GoodHome
 - Le token est automatiquement rafraîchi, attendez 1 minute
 
+### Mot de passe GoodHome modifié
+Inutile de supprimer l'intégration : Home Assistant affiche une notification **Nouvelle authentification requise**. Cliquez sur **Reconfigurer** dans **Paramètres** → **Appareils et services**, entrez le nouveau mot de passe, et l'intégration se reconnecte en conservant vos entités et leurs réglages.
+
 ### Les modifications ne sont pas prises en compte
 - L'intégration utilise un système optimiste avec polling de confirmation (40 secondes max)
 - Vérifiez la connectivité de vos radiateurs
