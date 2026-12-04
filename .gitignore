@@ -14,3 +14,5 @@ ENV/
 *~
 .DS_Store
 sync_to_ha.sh
+.pytest_cache/
+.coverage
