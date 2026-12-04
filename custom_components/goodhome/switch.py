@@ -6,123 +6,43 @@ from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
-from .entity import GoodHomeConfirmMixin
+from .const import DOMAIN
+from .entity import GoodHomeConfirmMixin, GoodHomeDeviceMixin, async_add_devices
 
 _LOGGER = logging.getLogger(__name__)
 
+# (paramètre API, clé de traduction, icône)
+SWITCHES = [
+    ("window", "window", "mdi:window-open-variant"),  # Détection de fenêtre ouverte
+    ("occupancyStatus", "occupancy_status", "mdi:account-check"),  # Capteur de présence
+    ("selfLearning", "self_learning", "mdi:school"),  # Auto-apprentissage
+    ("noprog", "manual_mode", "mdi:hand-back-right"),  # Mode manuel
+]
+
+
+def _entities(coordinator, api, device):
+    return [GoodHomeSwitch(coordinator, api, device, *spec) for spec in SWITCHES]
+
+
 async def async_setup_platform(hass, config, async_add_entities, discovery_info=None):
-    """Set up the GoodHome switch platform (YAML config)."""
-    coordinator = hass.data["goodhome"]["coordinator"]
-    api = hass.data["goodhome"]["api"]
-    
-    devices = coordinator.data
-    entities = []
-    
-    for device in devices:
-        # Open Window Detection switch (API parameter: window)
-        entities.append(
-            GoodHomeSwitch(
-                coordinator,
-                api,
-                device,
-                "window",
-                "window",
-                "mdi:window-open-variant",
-            )
-        )
-        # Presence Sensor switch (API parameter: occupancyStatus)
-        entities.append(
-            GoodHomeSwitch(
-                coordinator,
-                api,
-                device,
-                "occupancyStatus",
-                "occupancy_status",
-                "mdi:account-check",
-            )
-        )
-        # Self Learning switch (API parameter: selfLearning)
-        entities.append(
-            GoodHomeSwitch(
-                coordinator,
-                api,
-                device,
-                "selfLearning",
-                "self_learning",
-                "mdi:school",
-            )
-        )
-        # Manual Mode switch (API parameter: noprog)
-        entities.append(
-            GoodHomeSwitch(
-                coordinator,
-                api,
-                device,
-                "noprog",
-                "manual_mode",
-                "mdi:hand-back-right",
-            )
-        )
-    
-    async_add_entities(entities)
+    """Set up the platform (YAML config)."""
+    coordinator = hass.data[DOMAIN]["coordinator"]
+    api = hass.data[DOMAIN]["api"]
+    async_add_entities(
+        [entity for device in coordinator.data for entity in _entities(coordinator, api, device)]
+    )
+
 
 async def async_setup_entry(hass, entry, async_add_entities):
-    """Set up the GoodHome switch platform (config entry)."""
-    coordinator = hass.data["goodhome"][entry.entry_id]["coordinator"]
-    api = hass.data["goodhome"][entry.entry_id]["api"]
-    
-    devices = coordinator.data
-    entities = []
-    
-    for device in devices:
-        # Open Window Detection switch (API parameter: window)
-        entities.append(
-            GoodHomeSwitch(
-                coordinator,
-                api,
-                device,
-                "window",
-                "window",
-                "mdi:window-open-variant",
-            )
-        )
-        # Presence Sensor switch (API parameter: occupancyStatus)
-        entities.append(
-            GoodHomeSwitch(
-                coordinator,
-                api,
-                device,
-                "occupancyStatus",
-                "occupancy_status",
-                "mdi:account-check",
-            )
-        )
-        # Self Learning switch (API parameter: selfLearning)
-        entities.append(
-            GoodHomeSwitch(
-                coordinator,
-                api,
-                device,
-                "selfLearning",
-                "self_learning",
-                "mdi:school",
-            )
-        )
-        # Manual Mode switch (API parameter: noprog)
-        entities.append(
-            GoodHomeSwitch(
-                coordinator,
-                api,
-                device,
-                "noprog",
-                "manual_mode",
-                "mdi:hand-back-right",
-            )
-        )
-    
-    async_add_entities(entities)
+    """Set up the platform (config entry); radiators added later appear on their own."""
+    runtime = hass.data[DOMAIN][entry.entry_id]
+    coordinator, api = runtime["coordinator"], runtime["api"]
+    async_add_devices(
+        entry, coordinator, async_add_entities, lambda device: _entities(coordinator, api, device)
+    )
 
-class GoodHomeSwitch(GoodHomeConfirmMixin, CoordinatorEntity, SwitchEntity):
+
+class GoodHomeSwitch(GoodHomeDeviceMixin, GoodHomeConfirmMixin, CoordinatorEntity, SwitchEntity):
     """Representation of a GoodHome Switch."""
     
     def __init__(self, coordinator, api, device, parameter_name, translation_key, icon):
@@ -140,16 +60,6 @@ class GoodHomeSwitch(GoodHomeConfirmMixin, CoordinatorEntity, SwitchEntity):
         # On gère l'état optimiste différemment
         self._optimistic_state = None  # État local temporaire
         
-    @property
-    def device_info(self):
-        """Return device info."""
-        return {
-            "identifiers": {("goodhome", self._device_id)},
-            "name": self._device_name,
-            "manufacturer": "GoodHome",
-            "model": "Thermostat",
-        }
-    
     def _get_device(self):
         """Get device from coordinator data."""
         for device in self.coordinator.data:

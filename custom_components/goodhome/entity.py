@@ -4,9 +4,16 @@ from __future__ import annotations
 import asyncio
 import logging
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 
-from .const import POLLING_INTERVAL, POLLING_MAX_ATTEMPTS
+from homeassistant.config_entries import ConfigEntry
+from homeassistant.core import callback
+from homeassistant.helpers.device_registry import DeviceInfo
+from homeassistant.helpers.entity import Entity
+from homeassistant.helpers.entity_platform import AddEntitiesCallback
+from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
+
+from .const import DOMAIN, POLLING_INTERVAL, POLLING_MAX_ATTEMPTS
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -75,3 +82,61 @@ def model_power_watts(state: dict) -> int | None:
 def rated_power_watts(state: dict, override: int | None) -> int | None:
     """Rated power set by the user in the options, else the model's."""
     return override or model_power_watts(state)
+
+
+def _version(value) -> str | None:
+    return str(value) if value not in (None, "") else None
+
+
+def goodhome_device_info(device_id: str, name: str, state: dict | None) -> DeviceInfo:
+    """Device page entry: model, firmware and hardware versions from the cloud."""
+    state = state or {}
+    return DeviceInfo(
+        identifiers={(DOMAIN, device_id)},
+        name=name,
+        manufacturer="GoodHome",
+        model=state.get("codeName") or None,
+        sw_version=_version(state.get("fwVer")),
+        hw_version=_version(state.get("HwVer")),
+    )
+
+
+class GoodHomeDeviceMixin:
+    """device_info for entities that keep ``_device_id`` and a coordinator."""
+
+    _device_id: str
+
+    @property
+    def device_info(self) -> DeviceInfo:
+        device = next(
+            (d for d in self.coordinator.data or [] if d["id"] == self._device_id), {}
+        )
+        return goodhome_device_info(
+            self._device_id, device.get("name") or self._device_id, device.get("state")
+        )
+
+
+@callback
+def async_add_devices(
+    entry: ConfigEntry,
+    coordinator: DataUpdateCoordinator,
+    async_add_entities: AddEntitiesCallback,
+    build: Callable[[dict], Iterable[Entity]],
+) -> None:
+    """Add entities for every radiator now, and for radiators that show up later.
+
+    A radiator added in the GoodHome app appears at the next poll, without
+    reloading the integration.
+    """
+    known: set[str] = set()
+
+    @callback
+    def _add_new() -> None:
+        new = [d for d in coordinator.data or [] if d["id"] not in known]
+        if not new:
+            return
+        known.update(d["id"] for d in new)
+        async_add_entities([entity for device in new for entity in build(device)])
+
+    _add_new()
+    entry.async_on_unload(coordinator.async_add_listener(_add_new))

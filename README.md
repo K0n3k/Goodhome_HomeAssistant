@@ -78,7 +78,9 @@ L'intégration se recharge automatiquement après un changement d'option.
 
 ## 📱 Entités créées
 
-Pour chaque thermostat GoodHome, les entités suivantes sont créées :
+Pour chaque thermostat GoodHome, les entités suivantes sont créées. Elles sont regroupées sur la page de l'appareil, qui affiche aussi le modèle (ex. `DLRIRFH1800`) et les versions firmware / matériel.
+
+Un radiateur ajouté dans l'application GoodHome apparaît tout seul à l'actualisation suivante, sans recharger l'intégration.
 
 ### Climate
 - `climate.xxx` - Contrôle du thermostat
@@ -214,6 +216,9 @@ Ce sensor peut ensuite être ajouté au **tableau de bord énergie** de Home Ass
 1. Vérifiez que l'intégration est bien activée dans **Paramètres** → **Appareils et services**
 2. Consultez les logs : **Paramètres** → **Système** → **Journaux**
 3. Redémarrez Home Assistant
+
+### Un radiateur retiré de l'application reste affiché
+Ses entités passent indisponibles. Pour le supprimer de Home Assistant : page de l'appareil → menu **⋮** → **Supprimer**. Ce n'est possible que pour un radiateur qui n'est plus sur le compte GoodHome.
 
 ### Erreur 401 (Unauthorized)
 - Vérifiez vos identifiants GoodHome

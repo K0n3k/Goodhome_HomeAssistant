@@ -8,91 +8,42 @@ from homeassistant.components.binary_sensor import (
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
+from .const import DOMAIN
+from .entity import GoodHomeDeviceMixin, async_add_devices
+
 _LOGGER = logging.getLogger(__name__)
 
+# (type, clé de traduction, classe)
+BINARY_SENSORS = [
+    ("connectivity", "connectivity", BinarySensorDeviceClass.CONNECTIVITY),
+    ("self_learning_improve", "self_learning_improve", None),  # Lecture seule
+    ("problem", "problem", BinarySensorDeviceClass.PROBLEM),  # faultSystem
+]
+
+
+def _entities(coordinator, api, device):
+    return [GoodHomeBinarySensor(coordinator, device, *spec) for spec in BINARY_SENSORS]
+
+
 async def async_setup_platform(hass, config, async_add_entities, discovery_info=None):
-    """Set up the GoodHome binary sensor platform (YAML config)."""
-    coordinator = hass.data["goodhome"]["coordinator"]
-    
-    devices = coordinator.data
-    entities = []
-    
-    for device in devices:
-        # Connectivity sensor
-        entities.append(
-            GoodHomeBinarySensor(
-                coordinator,
-                device,
-                "connectivity",
-                "connectivity",
-                BinarySensorDeviceClass.CONNECTIVITY,
-            )
-        )
-        # Self Learning Improve sensor (read-only status)
-        entities.append(
-            GoodHomeBinarySensor(
-                coordinator,
-                device,
-                "self_learning_improve",
-                "self_learning_improve",
-                None,
-            )
-        )
-        # Problem sensor (fault system)
-        entities.append(
-            GoodHomeBinarySensor(
-                coordinator,
-                device,
-                "problem",
-                "problem",
-                BinarySensorDeviceClass.PROBLEM,
-            )
-        )
-    
-    async_add_entities(entities)
+    """Set up the platform (YAML config)."""
+    coordinator = hass.data[DOMAIN]["coordinator"]
+    api = hass.data[DOMAIN]["api"]
+    async_add_entities(
+        [entity for device in coordinator.data for entity in _entities(coordinator, api, device)]
+    )
+
 
 async def async_setup_entry(hass, entry, async_add_entities):
-    """Set up the GoodHome binary sensor platform (config entry)."""
-    coordinator = hass.data["goodhome"][entry.entry_id]["coordinator"]
-    
-    devices = coordinator.data
-    entities = []
-    
-    for device in devices:
-        # Connectivity sensor
-        entities.append(
-            GoodHomeBinarySensor(
-                coordinator,
-                device,
-                "connectivity",
-                "connectivity",
-                BinarySensorDeviceClass.CONNECTIVITY,
-            )
-        )
-        # Self Learning Improve sensor (read-only status)
-        entities.append(
-            GoodHomeBinarySensor(
-                coordinator,
-                device,
-                "self_learning_improve",
-                "self_learning_improve",
-                None,
-            )
-        )
-        # Problem sensor (fault system)
-        entities.append(
-            GoodHomeBinarySensor(
-                coordinator,
-                device,
-                "problem",
-                "problem",
-                BinarySensorDeviceClass.PROBLEM,
-            )
-        )
-    
-    async_add_entities(entities)
+    """Set up the platform (config entry); radiators added later appear on their own."""
+    runtime = hass.data[DOMAIN][entry.entry_id]
+    coordinator, api = runtime["coordinator"], runtime["api"]
+    async_add_devices(
+        entry, coordinator, async_add_entities, lambda device: _entities(coordinator, api, device)
+    )
 
-class GoodHomeBinarySensor(CoordinatorEntity, BinarySensorEntity):
+
+class GoodHomeBinarySensor(GoodHomeDeviceMixin, CoordinatorEntity, BinarySensorEntity):
     """Representation of a GoodHome Binary Sensor."""
     
     def __init__(self, coordinator, device, sensor_type, translation_key, device_class):
@@ -106,16 +57,6 @@ class GoodHomeBinarySensor(CoordinatorEntity, BinarySensorEntity):
         self._attr_unique_id = f"goodhome_{device['id']}_{sensor_type}"
         self._attr_device_class = device_class
         
-    @property
-    def device_info(self):
-        """Return device info."""
-        return {
-            "identifiers": {("goodhome", self._device_id)},
-            "name": self._device_name,
-            "manufacturer": "GoodHome",
-            "model": "Thermostat",
-        }
-    
     def _get_device(self):
         """Get device from coordinator data."""
         for device in self.coordinator.data:

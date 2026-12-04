@@ -6,101 +6,42 @@ from homeassistant.const import UnitOfTemperature
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
-from .entity import GoodHomeConfirmMixin
+from .const import DOMAIN
+from .entity import GoodHomeConfirmMixin, GoodHomeDeviceMixin, async_add_devices
 
 _LOGGER = logging.getLogger(__name__)
 
+# (paramètre API, clé de traduction, icône)
+SETPOINTS = [
+    ("comfTemp", "comfort_temperature", "mdi:home-thermometer"),
+    ("ecoTemp", "eco_temperature", "mdi:leaf"),
+    ("antifTemp", "antifreeze_temperature", "mdi:snowflake"),
+]
+
+
+def _entities(coordinator, api, device):
+    return [GoodHomeTemperatureNumber(coordinator, api, device, *spec) for spec in SETPOINTS]
+
+
 async def async_setup_platform(hass, config, async_add_entities, discovery_info=None):
-    """Set up the GoodHome number platform (YAML config)."""
-    coordinator = hass.data["goodhome"]["coordinator"]
-    api = hass.data["goodhome"]["api"]
-    
-    devices = coordinator.data
-    entities = []
-    
-    for device in devices:
-        # Comfort Temperature
-        entities.append(
-            GoodHomeTemperatureNumber(
-                coordinator,
-                api,
-                device,
-                "comfTemp",
-                "comfort_temperature",
-                "mdi:home-thermometer",
-            )
-        )
-        # Eco Temperature
-        entities.append(
-            GoodHomeTemperatureNumber(
-                coordinator,
-                api,
-                device,
-                "ecoTemp",
-                "eco_temperature",
-                "mdi:leaf",
-            )
-        )
-        # Antifreeze Temperature
-        entities.append(
-            GoodHomeTemperatureNumber(
-                coordinator,
-                api,
-                device,
-                "antifTemp",
-                "antifreeze_temperature",
-                "mdi:snowflake",
-            )
-        )
-    
-    async_add_entities(entities)
+    """Set up the platform (YAML config)."""
+    coordinator = hass.data[DOMAIN]["coordinator"]
+    api = hass.data[DOMAIN]["api"]
+    async_add_entities(
+        [entity for device in coordinator.data for entity in _entities(coordinator, api, device)]
+    )
+
 
 async def async_setup_entry(hass, entry, async_add_entities):
-    """Set up the GoodHome number platform (config entry)."""
-    coordinator = hass.data["goodhome"][entry.entry_id]["coordinator"]
-    api = hass.data["goodhome"][entry.entry_id]["api"]
-    
-    devices = coordinator.data
-    entities = []
-    
-    for device in devices:
-        # Comfort Temperature
-        entities.append(
-            GoodHomeTemperatureNumber(
-                coordinator,
-                api,
-                device,
-                "comfTemp",
-                "comfort_temperature",
-                "mdi:home-thermometer",
-            )
-        )
-        # Eco Temperature
-        entities.append(
-            GoodHomeTemperatureNumber(
-                coordinator,
-                api,
-                device,
-                "ecoTemp",
-                "eco_temperature",
-                "mdi:leaf",
-            )
-        )
-        # Antifreeze Temperature
-        entities.append(
-            GoodHomeTemperatureNumber(
-                coordinator,
-                api,
-                device,
-                "antifTemp",
-                "antifreeze_temperature",
-                "mdi:snowflake",
-            )
-        )
-    
-    async_add_entities(entities)
+    """Set up the platform (config entry); radiators added later appear on their own."""
+    runtime = hass.data[DOMAIN][entry.entry_id]
+    coordinator, api = runtime["coordinator"], runtime["api"]
+    async_add_devices(
+        entry, coordinator, async_add_entities, lambda device: _entities(coordinator, api, device)
+    )
 
-class GoodHomeTemperatureNumber(GoodHomeConfirmMixin, CoordinatorEntity, NumberEntity):
+
+class GoodHomeTemperatureNumber(GoodHomeDeviceMixin, GoodHomeConfirmMixin, CoordinatorEntity, NumberEntity):
     """Representation of a GoodHome Temperature Number."""
     
     def __init__(self, coordinator, api, device, parameter_name, translation_key, icon):
@@ -124,16 +65,6 @@ class GoodHomeTemperatureNumber(GoodHomeConfirmMixin, CoordinatorEntity, NumberE
         
         self._optimistic_value = None
         
-    @property
-    def device_info(self):
-        """Return device info."""
-        return {
-            "identifiers": {("goodhome", self._device_id)},
-            "name": self._device_name,
-            "manufacturer": "GoodHome",
-            "model": "Thermostat",
-        }
-    
     def _get_device(self):
         """Get device from coordinator data."""
         for device in self.coordinator.data:

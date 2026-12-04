@@ -6,7 +6,7 @@ import voluptuous as vol
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import Platform
-from homeassistant.core import HomeAssistant, ServiceCall
+from homeassistant.core import HomeAssistant, ServiceCall, callback
 from homeassistant.exceptions import (
     ConfigEntryAuthFailed,
     ConfigEntryNotReady,
@@ -14,9 +14,10 @@ from homeassistant.exceptions import (
     ServiceValidationError,
 )
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
-from homeassistant.helpers import config_validation as cv, discovery
+from homeassistant.helpers import config_validation as cv, device_registry as dr, discovery
 
 from .const import CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL
+from .entity import goodhome_device_info
 from .goodhome_api import GoodHomeAPI, GoodHomeAuthError, GoodHomeError
 
 _LOGGER = logging.getLogger(__name__)
@@ -181,8 +182,40 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     entry.async_on_unload(entry.add_update_listener(_async_options_updated))
+    entry.async_on_unload(
+        coordinator.async_add_listener(lambda: _async_sync_device_versions(hass, coordinator))
+    )
 
     return True
+
+
+@callback
+def _async_sync_device_versions(hass: HomeAssistant, coordinator: DataUpdateCoordinator) -> None:
+    """Keep model and firmware on the device page current (HA reads them only once)."""
+    registry = dr.async_get(hass)
+    for device in coordinator.data or []:
+        registered = registry.async_get_device(identifiers={(DOMAIN, device["id"])})
+        if registered is None:
+            continue  # créé quand ses entités sont ajoutées
+        info = goodhome_device_info(device["id"], device["name"], device.get("state"))
+        changes = {
+            key: info[key]
+            for key in ("model", "sw_version", "hw_version")
+            if info.get(key) is not None and getattr(registered, key) != info[key]
+        }
+        if changes:
+            registry.async_update_device(registered.id, **changes)
+
+
+async def async_remove_config_entry_device(
+    hass: HomeAssistant, entry: ConfigEntry, device_entry: dr.DeviceEntry
+) -> bool:
+    """Allow deleting a radiator from HA once it is gone from the GoodHome account."""
+    runtime = hass.data.get(DOMAIN, {}).get(entry.entry_id)
+    current = {device["id"] for device in runtime["coordinator"].data or []} if runtime else set()
+    return not any(
+        domain == DOMAIN and device_id in current for domain, device_id in device_entry.identifiers
+    )
 
 
 async def _async_options_updated(hass: HomeAssistant, entry: ConfigEntry) -> None:
