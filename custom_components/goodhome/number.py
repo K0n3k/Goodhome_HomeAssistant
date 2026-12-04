@@ -75,6 +75,9 @@ class GoodHomeTemperatureNumber(GoodHomeConfirmMixin, GoodHomeEntity, NumberEnti
     
     async def async_set_native_value(self, value: float) -> None:
         """Set new temperature value."""
+        # HA checks min/max but not the step: 19.25 would be sent as 19.2
+        # and never confirmed. Snap to the 0.5 °C step the radiator uses.
+        value = round(float(value) * 2) / 2
         self._async_cancel_confirmation()
         self._optimistic_value = value
         self.async_write_ha_state()

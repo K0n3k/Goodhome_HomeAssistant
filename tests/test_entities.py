@@ -62,6 +62,38 @@ async def test_climate_hvac_and_presets(hass: HomeAssistant, loaded: FakeGoodHom
     await hass.async_block_till_done(wait_background_tasks=True)
 
 
+async def test_climate_set_temperature_with_hvac_mode(hass: HomeAssistant, loaded: FakeGoodHomeAPI) -> None:
+    """climate.set_temperature may carry an hvac_mode: HA leaves it to us."""
+    climate = entity_id(hass, "climate", "goodhome_climate_d1")
+    await call(hass, "climate", "set_temperature", climate, temperature=21, hvac_mode=HVACMode.AUTO)
+    loaded.set_parameters.assert_called_once_with("d1", {"noprog": False, "targetMode": 0})
+    state = hass.states.get(climate)
+    assert (state.state, state.attributes["temperature"]) == (HVACMode.AUTO, 21)
+
+    await hass.async_block_till_done(wait_background_tasks=True)
+    loaded.set_temperature.assert_called_once_with("d1", 21)
+
+
+async def test_climate_set_temperature_with_off_only_turns_off(
+    hass: HomeAssistant, loaded: FakeGoodHomeAPI
+) -> None:
+    climate = entity_id(hass, "climate", "goodhome_climate_d1")
+    await call(hass, "climate", "set_temperature", climate, temperature=21, hvac_mode=HVACMode.OFF)
+    loaded.set_parameters.assert_called_once_with("d1", {"noprog": True, "targetMode": 3})
+    await hass.async_block_till_done(wait_background_tasks=True)
+    loaded.set_temperature.assert_not_called()
+
+
+async def test_climate_turn_on_and_off(hass: HomeAssistant, loaded: FakeGoodHomeAPI) -> None:
+    """Off is frost protection; on hands control back to the schedule."""
+    climate = entity_id(hass, "climate", "goodhome_climate_d1")
+    await call(hass, "climate", "turn_off", climate)
+    loaded.set_parameters.assert_called_with("d1", {"noprog": True, "targetMode": 3})
+    await call(hass, "climate", "turn_on", climate)
+    loaded.set_parameters.assert_called_with("d1", {"noprog": False, "targetMode": 0})
+    await hass.async_block_till_done(wait_background_tasks=True)
+
+
 async def test_climate_failed_command_raises(hass: HomeAssistant, loaded: FakeGoodHomeAPI) -> None:
     climate = entity_id(hass, "climate", "goodhome_climate_d1")
     loaded.set_parameters.return_value = False
@@ -214,6 +246,25 @@ async def test_number_sets_setpoint(hass: HomeAssistant, loaded: FakeGoodHomeAPI
     assert float(hass.states.get(number).state) == 18.0
     loaded.set_setpoint.assert_called_once_with("d1", "ecoTemp", 18.0)
     await hass.async_block_till_done(wait_background_tasks=True)
+
+
+@pytest.mark.parametrize(("value", "sent"), [(19.3, 19.5), (19.2, 19.0), (19.75, 20.0)])
+async def test_number_snaps_to_the_half_degree(
+    hass: HomeAssistant, loaded: FakeGoodHomeAPI, value, sent
+) -> None:
+    """HA checks min/max, not the step: an off-step value is never confirmed."""
+    number = entity_id(hass, "number", "goodhome_d1_ecoTemp")
+
+    def apply(device_id, parameter, temperature):
+        loaded.devices[0]["state"][parameter] = round(float(temperature), 1)
+        return True
+
+    loaded.set_setpoint.side_effect = apply
+    await call(hass, "number", "set_value", number, value=value)
+    loaded.set_setpoint.assert_called_once_with("d1", "ecoTemp", sent)
+    assert float(hass.states.get(number).state) == sent
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert float(hass.states.get(number).state) == sent
 
 
 # ---------------------------------------------------------------- power sensor

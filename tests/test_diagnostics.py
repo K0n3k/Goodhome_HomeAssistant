@@ -51,3 +51,17 @@ async def test_diagnostics_hide_account_id_in_last_error(
     diagnostics = await async_get_config_entry_diagnostics(hass, config_entry)
     assert "HTTP 500" in diagnostics["coordinator"]["last_exception"]
     assert "user-1" not in json.dumps(diagnostics, default=str)
+
+
+async def test_diagnostics_hide_tokens_in_last_error(
+    hass: HomeAssistant, mock_api: FakeGoodHomeAPI, config_entry: MockConfigEntry
+) -> None:
+    await setup_entry(hass, config_entry)
+    mock_api.get_devices.side_effect = GoodHomeConnectionError(
+        "headers={'access-token': 'token-secret'} refresh=refresh-secret"
+    )
+    await config_entry.runtime_data.coordinator.async_refresh()
+
+    dumped = json.dumps(await async_get_config_entry_diagnostics(hass, config_entry), default=str)
+    assert "token-secret" not in dumped
+    assert "refresh-secret" not in dumped

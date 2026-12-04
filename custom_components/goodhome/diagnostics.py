@@ -59,9 +59,12 @@ async def async_get_config_entry_diagnostics(
     api = entry.runtime_data.api
 
     last_exception = repr(coordinator.last_exception) if coordinator.last_exception else None
-    if last_exception and api.user_id:
-        # Les URL d'erreur contiennent l'identifiant du compte
-        last_exception = last_exception.replace(str(api.user_id), "**REDACTED**")
+    if last_exception:
+        # Les URL d'erreur contiennent l'identifiant du compte ; les jetons,
+        # par sécurité, au cas où un message d'erreur les reprendrait.
+        for secret in (api.user_id, api.token, api.refresh_token):
+            if secret:
+                last_exception = last_exception.replace(str(secret), "**REDACTED**")
     diagnostics.update(
         {
             "loaded": True,
