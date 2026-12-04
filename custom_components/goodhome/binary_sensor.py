@@ -126,6 +126,9 @@ class GoodHomeBinarySensor(CoordinatorEntity, BinarySensorEntity):
     @property
     def available(self):
         """Return True if entity is available."""
+        # Dernière interrogation du cloud échouée : ne pas afficher des valeurs périmées
+        if not super().available:
+            return False
         if self._sensor_type == "connectivity":
             return True
         device = self._get_device()

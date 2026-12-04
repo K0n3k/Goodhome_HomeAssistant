@@ -336,6 +336,9 @@ class GoodHomeSensor(CoordinatorEntity, SensorEntity):
     @property
     def available(self):
         """Return True if entity is available."""
+        # Dernière interrogation du cloud échouée : ne pas afficher des valeurs périmées
+        if not super().available:
+            return False
         device = self._get_device()
         if device:
             return device.get("connected", False)
