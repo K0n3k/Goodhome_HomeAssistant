@@ -22,15 +22,6 @@ def _entities(coordinator, api, device):
     return [GoodHomeTemperatureNumber(coordinator, api, device, *spec) for spec in SETPOINTS]
 
 
-async def async_setup_platform(hass, config, async_add_entities, discovery_info=None):
-    """Set up the platform (YAML config)."""
-    coordinator = hass.data[DOMAIN]["coordinator"]
-    api = hass.data[DOMAIN]["api"]
-    async_add_entities(
-        [entity for device in coordinator.data for entity in _entities(coordinator, api, device)]
-    )
-
-
 async def async_setup_entry(hass, entry, async_add_entities):
     """Set up the platform (config entry); radiators added later appear on their own."""
     runtime = hass.data[DOMAIN][entry.entry_id]

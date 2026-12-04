@@ -4,8 +4,8 @@ from datetime import timedelta
 
 import voluptuous as vol
 
-from homeassistant.config_entries import ConfigEntry
-from homeassistant.const import Platform
+from homeassistant.config_entries import SOURCE_IMPORT, ConfigEntry
+from homeassistant.const import CONF_EMAIL, CONF_PASSWORD, Platform
 from homeassistant.core import HomeAssistant, ServiceCall, callback
 from homeassistant.exceptions import (
     ConfigEntryAuthFailed,
@@ -14,7 +14,12 @@ from homeassistant.exceptions import (
     ServiceValidationError,
 )
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
-from homeassistant.helpers import config_validation as cv, device_registry as dr, discovery
+from homeassistant.data_entry_flow import FlowResultType
+from homeassistant.helpers import (
+    config_validation as cv,
+    device_registry as dr,
+    issue_registry as ir,
+)
 
 from .const import CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL
 from .entity import goodhome_device_info
@@ -24,7 +29,7 @@ _LOGGER = logging.getLogger(__name__)
 
 DOMAIN = "goodhome"
 
-# Configuration YAML historique (l'interface reste la voie recommandée)
+# Configuration YAML historique : importée dans une entrée de l'interface au démarrage
 CONFIG_SCHEMA = vol.Schema(
     {
         DOMAIN: vol.Schema(
@@ -72,13 +77,9 @@ def _create_coordinator(
 
 
 def _runtimes(hass: HomeAssistant):
-    """Yield (coordinator, api) for the YAML setup and every loaded entry."""
-    data = hass.data.get(DOMAIN, {})
-    if "coordinator" in data:  # configuration YAML
-        yield data["coordinator"], data["api"]
-    for runtime in data.values():
-        if isinstance(runtime, dict) and "coordinator" in runtime:
-            yield runtime["coordinator"], runtime["api"]
+    """Yield (coordinator, api) for every loaded entry."""
+    for runtime in hass.data.get(DOMAIN, {}).values():
+        yield runtime["coordinator"], runtime["api"]
 
 
 async def _async_identify_device(hass: HomeAssistant, call: ServiceCall) -> None:
@@ -104,46 +105,43 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
         DOMAIN, SERVICE_IDENTIFY_DEVICE, async_identify_device, schema=IDENTIFY_SCHEMA
     )
 
-    if DOMAIN not in config:
-        return True
-
-    conf = config[DOMAIN]
-    user_id = conf.get("user_id")
-    token = conf.get("token")
-    email = conf.get("email")
-    password = conf.get("password")
-
-    if not ((user_id and token) or (email and password)):
-        return True
-
-    api = GoodHomeAPI(user_id, token, email, password)
-
-    # Si email/password fournis, obtenir un nouveau token
-    if email and password and not token:
-        try:
-            await hass.async_add_executor_job(api.login)
-        except GoodHomeError as err:
-            _LOGGER.error("GoodHome login failed: %s", err)
-            return False
-
-    coordinator = _create_coordinator(hass, api)
-
-    # Pour une configuration YAML, utiliser async_refresh au lieu de async_config_entry_first_refresh
-    await coordinator.async_refresh()
-    if not coordinator.last_update_success:
-        _LOGGER.error("Could not fetch GoodHome devices, check the logs and restart Home Assistant")
-        return False
-
-    hass.data[DOMAIN]["coordinator"] = coordinator
-    hass.data[DOMAIN]["api"] = api
-
-    # Charger les plateformes
-    for platform in PLATFORMS:
-        hass.async_create_task(
-            discovery.async_load_platform(hass, platform, DOMAIN, {}, config)
+    if DOMAIN in config:
+        # En tâche de fond : l'import se connecte au cloud, inutile de retarder le démarrage
+        hass.async_create_background_task(
+            _async_import_yaml(hass, config[DOMAIN]), "goodhome yaml import"
         )
-
     return True
+
+
+async def _async_import_yaml(hass: HomeAssistant, conf: dict) -> None:
+    """Move a YAML configuration into a config entry, then ask to remove the YAML."""
+    email, password = conf.get(CONF_EMAIL), conf.get(CONF_PASSWORD)
+    if not (email and password):
+        # Jeton seul : impossible à importer, et il expire sans mot de passe
+        _create_yaml_issue(hass, "deprecated_yaml_token")
+        return
+
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN,
+        context={"source": SOURCE_IMPORT},
+        data={CONF_EMAIL: email, CONF_PASSWORD: password},
+    )
+    if result["type"] is FlowResultType.CREATE_ENTRY or result.get("reason") == "already_configured":
+        _create_yaml_issue(hass, "deprecated_yaml")
+    else:
+        _create_yaml_issue(hass, "deprecated_yaml_import_failed", reason=result.get("reason", "unknown"))
+
+
+def _create_yaml_issue(hass: HomeAssistant, issue_id: str, **placeholders: str) -> None:
+    ir.async_create_issue(
+        hass,
+        DOMAIN,
+        issue_id,
+        is_fixable=False,
+        severity=ir.IssueSeverity.WARNING,
+        translation_key=issue_id,
+        translation_placeholders=placeholders or None,
+    )
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:

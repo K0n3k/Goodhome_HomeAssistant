@@ -96,6 +96,22 @@ class GoodHomeConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             errors=errors,
         )
 
+    async def async_step_import(self, import_data: dict):
+        """Import the account from configuration.yaml (YAML setup is retired)."""
+        email = import_data[CONF_EMAIL].strip()
+        await self.async_set_unique_id(email.lower())
+        self._abort_if_unique_id_configured()
+        for entry in self._async_current_entries(include_ignore=False):
+            if str(entry.data.get(CONF_EMAIL, "")).strip().lower() == email.lower():
+                return self.async_abort(reason="already_configured")
+
+        if error := await self._async_validate_login(email, import_data[CONF_PASSWORD]):
+            return self.async_abort(reason=error)
+        return self.async_create_entry(
+            title=f"GoodHome ({email})",
+            data={CONF_EMAIL: email, CONF_PASSWORD: import_data[CONF_PASSWORD]},
+        )
+
     async def async_step_reauth(self, entry_data: Mapping[str, Any]):
         """Start re-login when GoodHome rejects the stored credentials."""
         self._reauth_entry = self.hass.config_entries.async_get_entry(

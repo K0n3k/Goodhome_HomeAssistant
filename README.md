@@ -53,7 +53,9 @@ Intégration Home Assistant complète pour les radiateurs connectés **GoodHome*
 4. Entrez vos identifiants GoodHome (email et mot de passe)
 5. Vos thermostats apparaîtront automatiquement !
 
-### Via YAML (optionnel)
+### Ancienne configuration YAML
+
+La configuration par `configuration.yaml` n'est plus utilisée. Si vous aviez :
 
 ```yaml
 goodhome:
@@ -61,11 +63,9 @@ goodhome:
   password: !secret goodhome_password
 ```
 
-Dans `secrets.yaml` :
-```yaml
-goodhome_email: "votre@email.com"
-goodhome_password: "votre_mot_de_passe"
-```
+le compte est importé automatiquement au démarrage dans **Paramètres** → **Appareils et services**, avec ses options, la reconnexion après changement de mot de passe et la détection des nouveaux radiateurs. Une notification dans **Paramètres** → **Réparations** vous invite ensuite à retirer la section `goodhome:` puis à redémarrer.
+
+Une configuration avec `user_id` et `token` ne peut pas être importée (pas de mot de passe) : ajoutez l'intégration depuis l'interface.
 
 ### Options
 

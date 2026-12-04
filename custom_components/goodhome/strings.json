@@ -180,5 +180,19 @@
         }
       }
     }
+  },
+  "issues": {
+    "deprecated_yaml": {
+      "title": "GoodHome YAML configuration is no longer used",
+      "description": "Your GoodHome account was imported from configuration.yaml and is now under **Settings → Devices & services**. Remove the `goodhome:` section from configuration.yaml and restart Home Assistant to dismiss this message."
+    },
+    "deprecated_yaml_token": {
+      "title": "GoodHome YAML configuration is no longer supported",
+      "description": "The `goodhome:` section of configuration.yaml uses a token, which can't be imported. Add GoodHome in **Settings → Devices & services → Add integration** with your email and password, then remove the `goodhome:` section and restart Home Assistant."
+    },
+    "deprecated_yaml_import_failed": {
+      "title": "GoodHome YAML configuration could not be imported",
+      "description": "Importing the `goodhome:` section of configuration.yaml failed ({reason}). Add GoodHome in **Settings → Devices & services → Add integration**, then remove the `goodhome:` section and restart Home Assistant."
+    }
   }
 }

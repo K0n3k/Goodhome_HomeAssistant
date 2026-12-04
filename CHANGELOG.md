@@ -9,6 +9,7 @@ et ce projet adhère au [Semantic Versioning](https://semver.org/lang/fr/).
 
 ### ⚠️ Changement incompatible
 - Les options de `select.xxx_target_mode` sont désormais des identifiants stables (`forced_comfort`, `auto_eco`…) au lieu des libellés français. L'interface les affiche traduits (français ou anglais), mais les automations qui utilisent `Forcé Confort` & co doivent être mises à jour (voir le tableau du README)
+- La configuration YAML (`goodhome:` dans configuration.yaml) n'est plus utilisée : un compte email / mot de passe est importé automatiquement dans l'interface, et une notification de réparation demande de retirer la section. Une configuration par jeton (`user_id` / `token`) doit être refaite depuis l'interface
 
 ### Ajouté
 - ⚙️ Options : intervalle d'actualisation (30 s à 1 h) et puissance nominale par radiateur pour le capteur de consommation
