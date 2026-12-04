@@ -1,7 +1,6 @@
 """GoodHome Climate Platform."""
 import logging
 import asyncio
-from typing import Any, Callable
 
 from homeassistant.components.climate import (
     ClimateEntity,
@@ -13,9 +12,11 @@ from homeassistant.components.climate import (
 )
 from homeassistant.const import ATTR_TEMPERATURE, UnitOfTemperature
 from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
-from .const import POLLING_MAX_ATTEMPTS, POLLING_INTERVAL, DEBOUNCE_DELAY
+from .const import DEBOUNCE_DELAY
+from .entity import GoodHomeConfirmMixin
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -32,7 +33,7 @@ async def async_setup_platform(hass, config, async_add_entities, discovery_info=
     for device in devices:
         entities.append(GoodHomeClimate(coordinator, api, device))
     
-    async_add_entities(entities, True)
+    async_add_entities(entities)
 
 async def async_setup_entry(hass, entry, async_add_entities):
     """Set up the GoodHome climate platform (config entry)."""
@@ -45,9 +46,9 @@ async def async_setup_entry(hass, entry, async_add_entities):
     for device in devices:
         entities.append(GoodHomeClimate(coordinator, api, device))
     
-    async_add_entities(entities, True)
+    async_add_entities(entities)
 
-class GoodHomeClimate(CoordinatorEntity, ClimateEntity):
+class GoodHomeClimate(GoodHomeConfirmMixin, CoordinatorEntity, ClimateEntity):
     """Representation of a GoodHome Climate device."""
     
     _attr_temperature_unit = UnitOfTemperature.CELSIUS
@@ -96,30 +97,6 @@ class GoodHomeClimate(CoordinatorEntity, ClimateEntity):
             if device["id"] == self._device_id:
                 return device
         return None
-    
-    async def _wait_for_confirmation(self, check_function: Callable[[], bool], description: str) -> bool:
-        """
-        Attendre la confirmation d'un changement avec polling.
-        
-        Args:
-            check_function: Fonction qui retourne True si le changement est confirmé
-            description: Description du changement pour les logs
-            
-        Returns:
-            True si confirmé, False si timeout
-        """
-        for attempt in range(POLLING_MAX_ATTEMPTS):
-            await asyncio.sleep(POLLING_INTERVAL)
-            await self.coordinator.async_request_refresh()
-            
-            if check_function():
-                _LOGGER.debug(f"{description} confirmed after {attempt + 1} attempts")
-                return True
-            
-            _LOGGER.debug(f"Waiting for {description} confirmation... attempt {attempt + 1}/{POLLING_MAX_ATTEMPTS}")
-        
-        _LOGGER.warning(f"{description} confirmation timeout after {POLLING_MAX_ATTEMPTS} attempts, assuming success")
-        return False
     
     @property
     def current_temperature(self):
@@ -181,7 +158,7 @@ class GoodHomeClimate(CoordinatorEntity, ClimateEntity):
             # Mapping inverse selon ESPHome_GoodHome
             if mode in [9, 60]:  # Forcé confort ou Auto confort
                 return PRESET_COMFORT
-            elif mode in [10, 61]:  # Forcé éco ou Auto éco
+            elif mode in [10, 30, 61]:  # Forcé éco, Éco auto (absence) ou Auto éco
                 return PRESET_ECO
             elif mode in [1, 2, 3, 8, 70]:  # Modes manuels
                 return PRESET_MANUAL
@@ -197,8 +174,11 @@ class GoodHomeClimate(CoordinatorEntity, ClimateEntity):
             state = device["state"]
             
             # Déterminer la plage de température pour couleur
-            target_temp = state.get("targetTemp", 20)
-            if target_temp <= 12.5:
+            target_temp = state.get("targetTemp")
+            if target_temp is None:
+                temp_range = None
+                temp_color = None
+            elif target_temp <= 12.5:
                 temp_range = "cold"  # Bleu
                 temp_color = "#2196F3"
             elif target_temp <= 19.5:
@@ -243,94 +223,94 @@ class GoodHomeClimate(CoordinatorEntity, ClimateEntity):
             }
         return {}
     
+    def _set_pending(self, temperature=None, hvac_mode=None, preset_mode=None):
+        """Replace any pending optimistic state: the newest command wins."""
+        self._pending_temperature = temperature
+        self._pending_hvac_mode = hvac_mode
+        self._pending_preset_mode = preset_mode
+
+    def _target_mode_is(self, mode) -> bool:
+        device = self._get_device()
+        return bool(device and device.get("state") and device["state"].get("targetMode") == mode)
+
     async def async_set_temperature(self, **kwargs):
         """Set new target temperature with debounce."""
         temperature = kwargs.get(ATTR_TEMPERATURE)
-        if temperature is not None:
-            # Annuler la tâche de debounce précédente si elle existe
-            if self._debounce_task is not None:
-                self._debounce_task.cancel()
-            
-            # Stocker la température en attente
-            self._pending_temperature = temperature
-            
-            # Mettre à jour l'affichage immédiatement avec la valeur locale
-            self.async_write_ha_state()
-            
-            # Créer une nouvelle tâche de debounce
-            self._debounce_task = self.hass.async_create_task(
-                self._debounced_set_temperature()
-            )
-    
-    async def _debounced_set_temperature(self):
-        """Set temperature after debounce delay."""
-        try:
-            # Attendre le délai de debounce
-            await asyncio.sleep(DEBOUNCE_DELAY)
-            
-            # Envoyer la requête
-            if self._pending_temperature is not None:
-                temp_to_set = self._pending_temperature
-                _LOGGER.debug(f"Setting temperature to {temp_to_set} after debounce")
-                
-                await self.hass.async_add_executor_job(
-                    self._api.set_temperature, self._device_id, temp_to_set
-                )
-                
-                # Fonction de vérification pour le polling
-                def check_temperature():
-                    device = self._get_device()
-                    if device and device.get("state"):
-                        current_target = device["state"].get("targetTemp")
-                        # Vérifier avec une tolérance de 0.1°C
-                        if current_target is not None and abs(current_target - temp_to_set) < 0.1:
-                            return True
-                    return False
-                
-                # Attendre la confirmation avec polling
-                await self._wait_for_confirmation(check_temperature, f"Temperature {temp_to_set}°C")
-                
-                # Nettoyer l'état en attente
-                self._pending_temperature = None
-                self.async_write_ha_state()
-                
-        except asyncio.CancelledError:
-            # La tâche a été annulée, ne rien faire
-            _LOGGER.debug("Temperature set cancelled due to new change")
-            pass
-    
-    async def async_set_hvac_mode(self, hvac_mode: HVACMode):
-        """Set new target hvac mode."""
-        # OFF = mode 3 (anti-gel manuel)
-        # HEAT = mode 1 (manuel confort)
-        if hvac_mode == HVACMode.OFF:
-            mode = 3  # Manuel anti-gel
-        else:
-            mode = 1  # Manuel confort
-        
-        # État optimiste : afficher immédiatement le nouveau mode
-        self._pending_hvac_mode = hvac_mode
+        if temperature is None:
+            return
+
+        # Annuler la commande précédente (debounce ou confirmation en cours)
+        if self._debounce_task is not None:
+            self._debounce_task.cancel()
+        self._async_cancel_confirmation()
+
+        # Mettre à jour l'affichage immédiatement avec la valeur locale
+        self._set_pending(temperature=temperature)
         self.async_write_ha_state()
-        
-        # Envoyer la commande à l'API
-        await self.hass.async_add_executor_job(
-            self._api.set_mode, self._device_id, mode
+
+        self._debounce_task = self.hass.async_create_background_task(
+            self._debounced_set_temperature(temperature),
+            name=f"goodhome set temperature {self.entity_id}",
         )
-        
-        # Fonction de vérification pour le polling
-        def check_hvac_mode():
+
+    async def _debounced_set_temperature(self, temperature):
+        """Set temperature after debounce delay."""
+        await asyncio.sleep(DEBOUNCE_DELAY)
+        _LOGGER.debug("Setting temperature to %s after debounce", temperature)
+
+        success = await self.hass.async_add_executor_job(
+            self._api.set_temperature, self._device_id, temperature
+        )
+        if not success:
+            # Le service a déjà rendu la main : on ne peut que journaliser
+            _LOGGER.error("GoodHome did not accept temperature %s for %s", temperature, self.entity_id)
+            self._set_pending()
+            self.async_write_ha_state()
+            return
+
+        def check_temperature():
             device = self._get_device()
             if device and device.get("state"):
-                return device["state"].get("targetMode") == mode
+                current_target = device["state"].get("targetTemp")
+                return current_target is not None and abs(current_target - temperature) < 0.1
             return False
-        
-        # Attendre la confirmation avec polling
-        await self._wait_for_confirmation(check_hvac_mode, f"HVAC mode {hvac_mode}")
-        
-        # Nettoyer l'état en attente
-        self._pending_hvac_mode = None
+
+        self._async_confirm_in_background(
+            check_temperature, f"{self.entity_id} temperature {temperature}", self._set_pending
+        )
+
+    async def _async_send_mode(self, mode: int, description: str) -> None:
+        """Send a targetMode and confirm it in the background."""
+        success = await self.hass.async_add_executor_job(
+            self._api.set_mode, self._device_id, mode
+        )
+        if not success:
+            self._set_pending()
+            self.async_write_ha_state()
+            raise HomeAssistantError(f"GoodHome did not accept {description}")
+
+        self._async_confirm_in_background(
+            lambda: self._target_mode_is(mode), f"{self.entity_id} {description}", self._set_pending
+        )
+
+    def _cancel_pending_commands(self) -> None:
+        if self._debounce_task is not None:
+            self._debounce_task.cancel()
+            self._debounce_task = None
+        self._async_cancel_confirmation()
+
+    async def async_set_hvac_mode(self, hvac_mode: HVACMode):
+        """Set new target hvac mode."""
+        # OFF = mode 3 (anti-gel manuel), HEAT = mode 1 (manuel confort)
+        mode = 3 if hvac_mode == HVACMode.OFF else 1
+
+        # État optimiste : afficher immédiatement le nouveau mode
+        self._cancel_pending_commands()
+        self._set_pending(hvac_mode=hvac_mode)
         self.async_write_ha_state()
-    
+
+        await self._async_send_mode(mode, f"HVAC mode {hvac_mode}")
+
     async def async_set_preset_mode(self, preset_mode: str):
         """Set new preset mode."""
         # Mapping simplifié pour les presets courants
@@ -342,26 +322,15 @@ class GoodHomeClimate(CoordinatorEntity, ClimateEntity):
             PRESET_AWAY: 5,      # Absence longue durée
         }
         mode = mode_map.get(preset_mode, 1)
-        
+
         # État optimiste : afficher immédiatement le nouveau preset
-        self._pending_preset_mode = preset_mode
+        self._cancel_pending_commands()
+        self._set_pending(preset_mode=preset_mode)
         self.async_write_ha_state()
-        
-        # Envoyer la commande à l'API
-        await self.hass.async_add_executor_job(
-            self._api.set_mode, self._device_id, mode
-        )
-        
-        # Fonction de vérification pour le polling
-        def check_preset_mode():
-            device = self._get_device()
-            if device and device.get("state"):
-                return device["state"].get("targetMode") == mode
-            return False
-        
-        # Attendre la confirmation avec polling
-        await self._wait_for_confirmation(check_preset_mode, f"Preset mode {preset_mode}")
-        
-        # Nettoyer l'état en attente
-        self._pending_preset_mode = None
-        self.async_write_ha_state()
+
+        await self._async_send_mode(mode, f"preset {preset_mode}")
+
+    async def async_will_remove_from_hass(self) -> None:
+        if self._debounce_task is not None:
+            self._debounce_task.cancel()
+        await super().async_will_remove_from_hass()

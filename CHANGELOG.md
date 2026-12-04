@@ -5,6 +5,22 @@ Toutes les modifications notables de ce projet seront documentées dans ce fichi
 Le format est basé sur [Keep a Changelog](https://keepachangelog.com/fr/1.0.0/),
 et ce projet adhère au [Semantic Versioning](https://semver.org/lang/fr/).
 
+## [Non publié]
+
+### Corrigé
+- 🐛 Le réglage de température du thermostat (climate) plantait : `set_temperature` était défini deux fois dans le client API
+- 🐛 Expiration du token : un refus au handshake Socket.io n'était jamais rattrapé, l'intégration restait bloquée jusqu'au redémarrage
+- 🐛 Une erreur API renvoyait une liste vide : au démarrage, aucune entité n'était créée ; HA réessaie désormais (`ConfigEntryNotReady`)
+- 🐛 Identifiants refusés au démarrage : erreur explicite au lieu d'une intégration à moitié chargée
+- 🐛 Les commandes (switch, select, number, climate) bloquaient l'appel de service jusqu'à 40 s ; la confirmation se fait maintenant en arrière-plan
+- 🐛 Un échec de commande lève une erreur visible dans l'interface au lieu d'être seulement journalisé
+- 🐛 Le flux d'options ne s'ouvrait plus depuis HA 2025.12
+- 🐛 La valeur optimiste d'un `number` non confirmé restait affichée indéfiniment
+- 🐛 Plantage des attributs du climate quand `targetTemp` est vide
+- 🐛 Le mode 30 (éco auto après absence) est affiché comme preset `eco` au lieu de `manual`
+- 🐛 Plateforme select en configuration YAML (KeyError)
+- 🔧 `hacs.json` : suppression de la clé obsolète `domains`, ajout de la version minimale de HA
+
 ## [1.0.0] - 2025-11-11
 
 ### Ajouté

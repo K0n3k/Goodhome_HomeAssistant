@@ -144,7 +144,7 @@ async def async_setup_platform(hass, config, async_add_entities, discovery_info=
             )
         )
     
-    async_add_entities(entities, True)
+    async_add_entities(entities)
 
 async def async_setup_entry(hass, entry, async_add_entities):
     """Set up the GoodHome sensor platform (config entry)."""
@@ -277,7 +277,7 @@ async def async_setup_entry(hass, entry, async_add_entities):
             )
         )
     
-    async_add_entities(entities, True)
+    async_add_entities(entities)
 
 class GoodHomeSensor(CoordinatorEntity, SensorEntity):
     """Representation of a GoodHome Sensor."""

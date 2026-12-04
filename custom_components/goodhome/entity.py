@@ -1,0 +1,65 @@
+"""Shared helpers for GoodHome entities."""
+from __future__ import annotations
+
+import asyncio
+import logging
+from collections.abc import Callable
+
+from .const import POLLING_INTERVAL, POLLING_MAX_ATTEMPTS
+
+_LOGGER = logging.getLogger(__name__)
+
+
+class GoodHomeConfirmMixin:
+    """Confirm a command in the background, so service calls return at once.
+
+    The cloud takes a while to reflect a change. Entities show an optimistic
+    state, then poll the coordinator here until the change shows up (or the
+    timeout passes) and finally call ``on_done`` to drop the optimistic state.
+    A newer command cancels the pending confirmation. Must be mixed into a
+    CoordinatorEntity.
+    """
+
+    _confirm_task: asyncio.Task | None = None
+
+    def _async_cancel_confirmation(self) -> None:
+        if self._confirm_task is not None and not self._confirm_task.done():
+            self._confirm_task.cancel()
+        self._confirm_task = None
+
+    def _async_confirm_in_background(
+        self,
+        check: Callable[[], bool],
+        description: str,
+        on_done: Callable[[], None],
+    ) -> None:
+        self._async_cancel_confirmation()
+        self._confirm_task = self.hass.async_create_background_task(
+            self._async_confirm(check, description, on_done),
+            name=f"goodhome confirm {self.entity_id}",
+        )
+
+    async def _async_confirm(
+        self,
+        check: Callable[[], bool],
+        description: str,
+        on_done: Callable[[], None],
+    ) -> None:
+        for attempt in range(1, POLLING_MAX_ATTEMPTS + 1):
+            await asyncio.sleep(POLLING_INTERVAL)
+            await self.coordinator.async_request_refresh()
+            if check():
+                _LOGGER.debug("%s confirmed after %s polls", description, attempt)
+                break
+        else:
+            _LOGGER.warning(
+                "%s not confirmed after %ss, assuming success",
+                description,
+                POLLING_MAX_ATTEMPTS * POLLING_INTERVAL,
+            )
+        on_done()
+        self.async_write_ha_state()
+
+    async def async_will_remove_from_hass(self) -> None:
+        self._async_cancel_confirmation()
+        await super().async_will_remove_from_hass()

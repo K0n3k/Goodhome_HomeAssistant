@@ -1,12 +1,12 @@
 """Support for GoodHome Number entities."""
 import logging
-import asyncio
 
 from homeassistant.components.number import NumberEntity, NumberMode
 from homeassistant.const import UnitOfTemperature
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
-from .const import POLLING_MAX_ATTEMPTS, POLLING_INTERVAL
+from .entity import GoodHomeConfirmMixin
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -53,7 +53,7 @@ async def async_setup_platform(hass, config, async_add_entities, discovery_info=
             )
         )
     
-    async_add_entities(entities, True)
+    async_add_entities(entities)
 
 async def async_setup_entry(hass, entry, async_add_entities):
     """Set up the GoodHome number platform (config entry)."""
@@ -98,9 +98,9 @@ async def async_setup_entry(hass, entry, async_add_entities):
             )
         )
     
-    async_add_entities(entities, True)
+    async_add_entities(entities)
 
-class GoodHomeTemperatureNumber(CoordinatorEntity, NumberEntity):
+class GoodHomeTemperatureNumber(GoodHomeConfirmMixin, CoordinatorEntity, NumberEntity):
     """Representation of a GoodHome Temperature Number."""
     
     def __init__(self, coordinator, api, device, parameter_name, translation_key, icon):
@@ -164,48 +164,34 @@ class GoodHomeTemperatureNumber(CoordinatorEntity, NumberEntity):
     
     async def async_set_native_value(self, value: float) -> None:
         """Set new temperature value."""
-        try:
-            # État optimiste
-            self._optimistic_value = value
-            self.async_write_ha_state()
-            
-            # Envoyer la commande à l'API
-            success = await self.hass.async_add_executor_job(
-                self._api.set_temperature,
-                self._device_id,
-                self._parameter_name,
-                value
-            )
-            
-            if success:
-                # Polling pour confirmer le changement
-                for attempt in range(POLLING_MAX_ATTEMPTS):
-                    await asyncio.sleep(POLLING_INTERVAL)
-                    await self.coordinator.async_request_refresh()
-                    
-                    device = self._get_device()
-                    if device and device.get("state"):
-                        current_value = device["state"].get(self._parameter_name)
-                        if current_value == value:
-                            _LOGGER.info(f"Temperature {self._parameter_name} confirmed: {value}°C")
-                            self._optimistic_value = None
-                            self.async_write_ha_state()
-                            return
-                
-                # Si après 40s pas de confirmation, on garde l'état optimiste
-                _LOGGER.warning(f"Temperature {self._parameter_name} not confirmed after {POLLING_MAX_ATTEMPTS * POLLING_INTERVAL}s, keeping optimistic state")
-            else:
-                # Échec de l'API, annuler l'état optimiste
-                self._optimistic_value = None
-                self.async_write_ha_state()
-                _LOGGER.error(f"Failed to set {self._attr_name}")
-                
-        except Exception as err:
-            # En cas d'erreur, annuler l'état optimiste
+        self._async_cancel_confirmation()
+        self._optimistic_value = value
+        self.async_write_ha_state()
+
+        success = await self.hass.async_add_executor_job(
+            self._api.set_setpoint, self._device_id, self._parameter_name, value
+        )
+        if not success:
             self._optimistic_value = None
             self.async_write_ha_state()
-            _LOGGER.error(f"Error setting {self._attr_name}: {err}")
-    
+            raise HomeAssistantError(
+                f"GoodHome did not accept {self._parameter_name}={value}"
+            )
+
+        def check():
+            device = self._get_device()
+            if not device or not device.get("state"):
+                return False
+            current = device["state"].get(self._parameter_name)
+            return current is not None and abs(current - value) < 0.05
+
+        self._async_confirm_in_background(
+            check, f"{self.entity_id} -> {value}", self._clear_optimistic_value
+        )
+
+    def _clear_optimistic_value(self):
+        self._optimistic_value = None
+
     @property
     def extra_state_attributes(self):
         """Return extra state attributes."""

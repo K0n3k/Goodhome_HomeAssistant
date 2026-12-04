@@ -1,12 +1,12 @@
 """GoodHome Switch Platform."""
 import logging
-import asyncio
 
 from homeassistant.components.switch import SwitchEntity
 from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
-from .const import POLLING_MAX_ATTEMPTS, POLLING_INTERVAL
+from .entity import GoodHomeConfirmMixin
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -64,7 +64,7 @@ async def async_setup_platform(hass, config, async_add_entities, discovery_info=
             )
         )
     
-    async_add_entities(entities, True)
+    async_add_entities(entities)
 
 async def async_setup_entry(hass, entry, async_add_entities):
     """Set up the GoodHome switch platform (config entry)."""
@@ -120,9 +120,9 @@ async def async_setup_entry(hass, entry, async_add_entities):
             )
         )
     
-    async_add_entities(entities, True)
+    async_add_entities(entities)
 
-class GoodHomeSwitch(CoordinatorEntity, SwitchEntity):
+class GoodHomeSwitch(GoodHomeConfirmMixin, CoordinatorEntity, SwitchEntity):
     """Representation of a GoodHome Switch."""
     
     def __init__(self, coordinator, api, device, parameter_name, translation_key, icon):
@@ -173,116 +173,54 @@ class GoodHomeSwitch(CoordinatorEntity, SwitchEntity):
             return self._optimistic_state
         
         # Sinon, utiliser l'état de l'API
-        device = self._get_device()
-        if device and device.get("state"):
-            state = device["state"]
-            # Convertir la valeur API en booléen
-            value = state.get(self._parameter_name)
-            if isinstance(value, bool):
-                return value
-            elif isinstance(value, (int, str)):
-                # Gérer les valeurs "0"/"1" ou 0/1
-                return str(value) == "1" or value == 1 or str(value).lower() == "true"
-        return False
+        return self._api_value() is True
     
     async def async_turn_on(self, **kwargs):
         """Turn the switch on."""
-        try:
-            # Définir l'état optimiste immédiatement
-            self._optimistic_state = True
-            self.async_write_ha_state()
-            
-            # Envoyer la commande à l'API
-            success = await self.hass.async_add_executor_job(
-                self._api.set_parameter,
-                self._device_id,
-                self._parameter_name,
-                True
-            )
-            
-            if success:
-                # Attendre que le thermostat traite la commande (jusqu'à 40 secondes)
-                # Faire plusieurs tentatives pour confirmer le changement
-                for attempt in range(POLLING_MAX_ATTEMPTS):
-                    await asyncio.sleep(POLLING_INTERVAL)
-                    await self.coordinator.async_request_refresh()
-                    
-                    # Vérifier si l'état de l'API correspond à notre commande
-                    device = self._get_device()
-                    if device and device.get("state"):
-                        api_value = device["state"].get(self._parameter_name)
-                        if api_value is True or api_value == 1:
-                            # État confirmé par l'API, on peut abandonner l'état optimiste
-                            _LOGGER.info(f"{self._attr_name} turned on confirmed after {(attempt+1)*POLLING_INTERVAL}s")
-                            self._optimistic_state = None
-                            self.async_write_ha_state()
-                            return
-                
-                # Après le timeout, abandonner l'état optimiste même sans confirmation
-                _LOGGER.warning(f"{self._attr_name} turn on not confirmed after 30s, assuming success")
-                self._optimistic_state = None
-                self.async_write_ha_state()
-            else:
-                # En cas d'échec, annuler l'état optimiste
-                self._optimistic_state = None
-                self.async_write_ha_state()
-                _LOGGER.error(f"Failed to turn on {self._attr_name}")
-                
-        except Exception as err:
-            # En cas d'erreur, annuler l'état optimiste
-            self._optimistic_state = None
-            self.async_write_ha_state()
-            _LOGGER.error(f"Error turning on {self._attr_name}: {err}")
-    
+        await self._async_set_state(True)
+
     async def async_turn_off(self, **kwargs):
         """Turn the switch off."""
-        try:
-            # Définir l'état optimiste immédiatement
-            self._optimistic_state = False
-            self.async_write_ha_state()
-            
-            # Envoyer la commande à l'API
-            success = await self.hass.async_add_executor_job(
-                self._api.set_parameter,
-                self._device_id,
-                self._parameter_name,
-                False
-            )
-            
-            if success:
-                # Attendre que le thermostat traite la commande (jusqu'à 40 secondes)
-                # Faire plusieurs tentatives pour confirmer le changement
-                for attempt in range(POLLING_MAX_ATTEMPTS):
-                    await asyncio.sleep(POLLING_INTERVAL)
-                    await self.coordinator.async_request_refresh()
-                    
-                    # Vérifier si l'état de l'API correspond à notre commande
-                    device = self._get_device()
-                    if device and device.get("state"):
-                        api_value = device["state"].get(self._parameter_name)
-                        if api_value is False or api_value == 0:
-                            # État confirmé par l'API, on peut abandonner l'état optimiste
-                            _LOGGER.info(f"{self._attr_name} turned off confirmed after {(attempt+1)*POLLING_INTERVAL}s")
-                            self._optimistic_state = None
-                            self.async_write_ha_state()
-                            return
-                
-                # Après le timeout, abandonner l'état optimiste même sans confirmation
-                _LOGGER.warning(f"{self._attr_name} turn off not confirmed after 30s, assuming success")
-                self._optimistic_state = None
-                self.async_write_ha_state()
-            else:
-                # En cas d'échec, annuler l'état optimiste
-                self._optimistic_state = None
-                self.async_write_ha_state()
-                _LOGGER.error(f"Failed to turn off {self._attr_name}")
-                
-        except Exception as err:
-            # En cas d'erreur, annuler l'état optimiste
+        await self._async_set_state(False)
+
+    def _api_value(self):
+        """Return the switch state reported by the cloud, or None if unknown."""
+        device = self._get_device()
+        if not device or not device.get("state"):
+            return None
+        value = device["state"].get(self._parameter_name)
+        if value is None:
+            return None
+        if isinstance(value, bool):
+            return value
+        # Gérer les valeurs "0"/"1", 0/1 ou "true"/"false"
+        return str(value).lower() in ("1", "true")
+
+    def _clear_optimistic_state(self):
+        self._optimistic_state = None
+
+    async def _async_set_state(self, value: bool):
+        """Send the new state, show it at once and confirm it in the background."""
+        self._async_cancel_confirmation()
+        self._optimistic_state = value
+        self.async_write_ha_state()
+
+        success = await self.hass.async_add_executor_job(
+            self._api.set_parameter, self._device_id, self._parameter_name, value
+        )
+        if not success:
             self._optimistic_state = None
             self.async_write_ha_state()
-            _LOGGER.error(f"Error turning off {self._attr_name}: {err}")
-    
+            raise HomeAssistantError(
+                f"GoodHome did not accept {self._parameter_name}={value}"
+            )
+
+        self._async_confirm_in_background(
+            lambda: self._api_value() is value,
+            f"{self.entity_id} -> {value}",
+            self._clear_optimistic_state,
+        )
+
     @property
     def extra_state_attributes(self):
         """Return extra state attributes."""

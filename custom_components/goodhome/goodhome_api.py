@@ -1,17 +1,45 @@
 """GoodHome API Client."""
+from __future__ import annotations
+
 import logging
-import requests
+import threading
 import time
-import random
-import string
+from typing import Any, Callable
+
+import requests
 
 _LOGGER = logging.getLogger(__name__)
 
 BASE_URL = "https://shkf02.goodhome.com"
+USER_AGENT = "GoodHome/2010301 CFNetwork/3826.600.41 Darwin/24.6.0"
+REQUEST_TIMEOUT = 10
+TOKEN_LIFETIME = 86400  # Le token expire au bout de 24h
+TOKEN_REFRESH_MARGIN = 3600  # Rafraîchir 1h avant l'expiration
+
+
+class GoodHomeError(Exception):
+    """Base error raised by the GoodHome API client."""
+
+
+class GoodHomeAuthError(GoodHomeError):
+    """Credentials were rejected or the token could not be renewed."""
+
+
+class GoodHomeConnectionError(GoodHomeError):
+    """The GoodHome cloud is unreachable or answered unexpectedly."""
+
+
+class _Unauthorized(Exception):
+    """Internal signal: the current token was rejected (HTTP 401)."""
+
 
 class GoodHomeAPI:
-    """Class to communicate with GoodHome API."""
-    
+    """Class to communicate with GoodHome API.
+
+    All public methods are blocking and meant to run in an executor. Calls are
+    serialized with a lock because they share the token and socket.io session.
+    """
+
     def __init__(self, user_id, token, email=None, password=None):
         """Initialize the API client."""
         self.user_id = user_id
@@ -21,520 +49,298 @@ class GoodHomeAPI:
         self.password = password
         self.sid = None
         self.token_expiry = None
+        self._session = requests.Session()
+        self._lock = threading.RLock()
         # Cache pour ETag/Last-Modified (gestion du 304)
-        self._cache = {}
-        self._etags = {}
-        self._last_modified = {}
-    
-    def _is_token_expired(self):
+        self._cache: dict[str, Any] = {}
+        self._etags: dict[str, str] = {}
+        self._last_modified: dict[str, str] = {}
+
+    # ------------------------------------------------------------------
+    # Authentification
+    # ------------------------------------------------------------------
+
+    @staticmethod
+    def _base_headers() -> dict[str, str]:
+        return {
+            "accept": "application/json",
+            "user-agent": USER_AGENT,
+            "accept-language": "fr-FR,fr;q=0.9",
+            "accept-encoding": "gzip, deflate, br",
+        }
+
+    def _is_token_expired(self) -> bool:
         """Check if token is expired or about to expire."""
         if self.token_expiry is None:
             return False
-        # Rafraîchir 1 heure avant l'expiration
-        return time.time() > (self.token_expiry - 3600)
-    
-    def login(self):
-        """Login with email and password to get a new token."""
+        return time.time() > (self.token_expiry - TOKEN_REFRESH_MARGIN)
+
+    def _post_auth(self, path: str, payload: dict) -> dict:
+        """POST to an auth endpoint and return the JSON body."""
+        try:
+            response = self._session.post(
+                f"{BASE_URL}{path}",
+                headers={**self._base_headers(), "content-type": "application/json"},
+                json=payload,
+                timeout=REQUEST_TIMEOUT,
+            )
+        except requests.RequestException as err:
+            raise GoodHomeConnectionError(f"Cannot reach GoodHome: {err}") from err
+
+        if response.status_code in (400, 401, 403):
+            raise GoodHomeAuthError(f"GoodHome rejected {path} (HTTP {response.status_code})")
+        if not response.ok:
+            raise GoodHomeConnectionError(f"GoodHome {path} failed (HTTP {response.status_code})")
+        try:
+            result = response.json()
+        except ValueError as err:
+            raise GoodHomeConnectionError(f"Invalid JSON from GoodHome {path}") from err
+        if "token" not in result:
+            raise GoodHomeAuthError(f"No token in GoodHome {path} response")
+        return result
+
+    def login(self) -> bool:
+        """Login with email and password to get a new token.
+
+        Raises GoodHomeAuthError if the credentials are rejected and
+        GoodHomeConnectionError if the cloud can't be reached.
+        """
         if not self.email or not self.password:
-            _LOGGER.error("Email or password not provided for login")
-            return False
-        
-        try:
-            url = f"{BASE_URL}/v1/auth/login"
-            headers = {
-                "accept": "application/json",
-                "content-type": "application/json",
-                "user-agent": "GoodHome/2010301 CFNetwork/3826.600.41 Darwin/24.6.0",
-                "accept-language": "fr-FR,fr;q=0.9",
-                "accept-encoding": "gzip, deflate, br"
-            }
-            
-            data = {
-                "email": self.email,
-                "password": self.password
-            }
-            
-            response = requests.post(url, headers=headers, json=data, timeout=10)
-            response.raise_for_status()
-            result = response.json()
-            
-            if "token" in result:
-                self.token = result["token"]
-                self.user_id = result.get("id")
-                self.refresh_token = result.get("refresh_token")
-                # Le token expire dans 24h
-                self.token_expiry = time.time() + 86400
-                _LOGGER.info("Successfully logged in and obtained new token")
-                return True
-            
-            _LOGGER.error("No token in login response")
-            return False
-            
-        except Exception as e:
-            _LOGGER.error(f"Error during login: {e}")
-            return False
-    
-    def refresh_access_token(self):
-        """Refresh the access token using refresh_token."""
-        if not self.refresh_token:
-            _LOGGER.warning("No refresh token available, attempting full login")
+            raise GoodHomeAuthError("Email and password are required to log in")
+
+        with self._lock:
+            result = self._post_auth(
+                "/v1/auth/login", {"email": self.email, "password": self.password}
+            )
+            self.token = result["token"]
+            self.user_id = result.get("id")
+            self.refresh_token = result.get("refresh_token")
+            self.token_expiry = time.time() + TOKEN_LIFETIME
+            self.sid = None
+        _LOGGER.info("Successfully logged in to GoodHome")
+        return True
+
+    def refresh_access_token(self) -> bool:
+        """Refresh the access token, falling back to a full login."""
+        with self._lock:
+            if self.refresh_token:
+                try:
+                    result = self._post_auth(
+                        "/v1/auth/refresh", {"refresh_token": self.refresh_token}
+                    )
+                except GoodHomeError as err:
+                    _LOGGER.warning("Token refresh failed (%s), attempting full login", err)
+                else:
+                    self.token = result["token"]
+                    self.refresh_token = result.get("refresh_token", self.refresh_token)
+                    self.token_expiry = time.time() + TOKEN_LIFETIME
+                    self.sid = None
+                    _LOGGER.info("Successfully refreshed GoodHome token")
+                    return True
             return self.login()
-        
-        try:
-            url = f"{BASE_URL}/v1/auth/refresh"
-            headers = {
-                "accept": "application/json",
-                "content-type": "application/json",
-                "user-agent": "GoodHome/2010301 CFNetwork/3826.600.41 Darwin/24.6.0",
-                "accept-language": "fr-FR,fr;q=0.9",
-                "accept-encoding": "gzip, deflate, br"
-            }
-            
-            data = {
-                "refresh_token": self.refresh_token
-            }
-            
-            response = requests.post(url, headers=headers, json=data, timeout=10)
-            response.raise_for_status()
-            result = response.json()
-            
-            if "token" in result:
-                self.token = result["token"]
-                self.refresh_token = result.get("refresh_token", self.refresh_token)
-                self.token_expiry = time.time() + 86400
-                _LOGGER.info("Successfully refreshed token")
-                return True
-            
-            _LOGGER.error("No token in refresh response, attempting full login")
-            return self.login()
-            
-        except Exception as e:
-            _LOGGER.error(f"Error refreshing token: {e}, attempting full login")
-            return self.login()
-        
-    def _generate_t_param(self):
+
+    # ------------------------------------------------------------------
+    # Transport
+    # ------------------------------------------------------------------
+
+    @staticmethod
+    def _generate_t_param() -> str:
         """Generate a t parameter similar to Socket.io."""
         alphabet = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz-_"
-        timestamp = int(time.time() * 1000)
+        num = int(time.time() * 1000)
         result = ""
-        num = timestamp
-        
         for _ in range(7):
-            idx = num % 64
-            result = alphabet[idx] + result
-            num = num // 64
-        
+            result = alphabet[num % 64] + result
+            num //= 64
         return result
-    
-    def _connect_socket(self):
-        """Establish Socket.io connection and get SID."""
-        try:
-            t_param = self._generate_t_param()
-            url = f"{BASE_URL}/socket.io-v2/?EIO=3&transport=polling&userId={self.user_id}&t={t_param}"
-            
-            headers = {
-                "accept": "*/*",
-                "accept-encoding": "gzip, deflate, br",
-                "user-agent": "GoodHome/2010301 CFNetwork/3826.600.41 Darwin/24.6.0",
-                "accept-language": "fr-FR,fr;q=0.9",
-                "authorization": f"Bearer {self.token}"
-            }
-            
-            response = requests.get(url, headers=headers, timeout=10)
-            response.raise_for_status()
-            
-            # Extract SID from response
-            response_text = response.text
-            if '"sid":"' in response_text:
-                sid_start = response_text.find('"sid":"') + 7
-                sid_end = response_text.find('"', sid_start)
-                self.sid = response_text[sid_start:sid_end]
-                
-                # Maintain connection
-                t_param2 = self._generate_t_param()
-                url2 = f"{BASE_URL}/socket.io-v2/?EIO=3&transport=polling&userId={self.user_id}&t={t_param2}&sid={self.sid}"
-                requests.get(url2, headers=headers, timeout=10)
-                
-                return True
-            
-            _LOGGER.error("Failed to get SID from response")
-            return False
-            
-        except Exception as e:
-            _LOGGER.error(f"Error connecting to Socket.io: {e}")
-            return False
-    
-    def _get_headers(self):
-        """Get headers for API v1 requests (with access-token like official app)."""
-        return {
-            "accept": "application/json",
-            "user-agent": "GoodHome/2010301 CFNetwork/3826.600.41 Darwin/24.6.0",
-            "accept-language": "fr-FR,fr;q=0.9",
-            "accept-encoding": "gzip, deflate, br",
-            "access-token": self.token  # Utilisé par l'app officielle au lieu de Authorization: Bearer
+
+    def _connect_socket(self) -> None:
+        """Establish a Socket.io session (required by the cloud before API calls)."""
+        headers = {
+            **self._base_headers(),
+            "accept": "*/*",
+            "authorization": f"Bearer {self.token}",
         }
-    
-    def get_devices(self):
-        """Get all devices with 304 Not Modified support."""
+        base = f"{BASE_URL}/socket.io-v2/?EIO=3&transport=polling&userId={self.user_id}"
+
+        response = self._session.get(
+            f"{base}&t={self._generate_t_param()}", headers=headers, timeout=REQUEST_TIMEOUT
+        )
+        if response.status_code == 401:
+            raise _Unauthorized
+        if not response.ok:
+            raise GoodHomeConnectionError(
+                f"Socket.io handshake failed (HTTP {response.status_code})"
+            )
+
+        marker = '"sid":"'
+        text = response.text
+        start = text.find(marker)
+        if start == -1:
+            raise GoodHomeConnectionError("No session id in Socket.io handshake")
+        start += len(marker)
+        self.sid = text[start : text.find('"', start)]
+
+        # Maintenir la connexion
+        self._session.get(
+            f"{base}&t={self._generate_t_param()}&sid={self.sid}",
+            headers=headers,
+            timeout=REQUEST_TIMEOUT,
+        )
+
+    def _attempt(self, method, url, json, extra_headers) -> requests.Response:
         try:
-            # Establish Socket.io connection first
-            if not self._connect_socket():
-                _LOGGER.error("Failed to establish Socket.io connection")
-                return []
-            
-            url = f"{BASE_URL}/v1/users/{self.user_id}/devices"
-            headers = self._get_headers()
-            
-            # Ajouter les headers de cache si disponibles
-            cache_key = f"devices_{self.user_id}"
-            if cache_key in self._etags:
-                headers["If-None-Match"] = self._etags[cache_key]
-            if cache_key in self._last_modified:
-                headers["If-Modified-Since"] = self._last_modified[cache_key]
-            
-            response = requests.get(url, headers=headers, timeout=10)
-            
-            # Gérer le 304 Not Modified
-            if response.status_code == 304:
-                if cache_key in self._cache:
-                    return self._cache[cache_key]
-                else:
-                    # Cache vide mais 304 reçu, forcer le rechargement
-                    _LOGGER.warning("Received 304 but no cache available, forcing reload")
-                    headers.pop("If-None-Match", None)
-                    headers.pop("If-Modified-Since", None)
-                    response = requests.get(url, headers=headers, timeout=10)
-            
-            # Si 401, rafraîchir le token et réessayer
-            if response.status_code == 401:
-                _LOGGER.warning("Received 401, refreshing token...")
-                if self.refresh_access_token():
-                    # Réessayer avec le nouveau token
-                    if not self._connect_socket():
-                        return []
-                    headers = self._get_headers()
-                    # Ré-ajouter les headers de cache
-                    if cache_key in self._etags:
-                        headers["If-None-Match"] = self._etags[cache_key]
-                    if cache_key in self._last_modified:
-                        headers["If-Modified-Since"] = self._last_modified[cache_key]
-                    response = requests.get(url, headers=headers, timeout=10)
-                    
-                    # Gérer à nouveau le 304 après refresh du token
-                    if response.status_code == 304:
-                        _LOGGER.debug("Received 304 after token refresh, using cached data")
-                        if cache_key in self._cache:
-                            return self._cache[cache_key]
-                else:
-                    _LOGGER.error("Failed to refresh token after 401")
-                    return []
-            
-            response.raise_for_status()
-            
-            # Stocker les headers de cache pour les prochaines requêtes
-            if "ETag" in response.headers:
-                self._etags[cache_key] = response.headers["ETag"]
-            if "Last-Modified" in response.headers:
-                self._last_modified[cache_key] = response.headers["Last-Modified"]
-            
-            data = response.json()
-            
-            devices = []
-            if "devices" in data:
-                for device in data["devices"]:
-                    devices.append({
-                        "id": device.get("_id"),
-                        "name": device.get("name"),
-                        "type": device.get("type"),
-                        "connected": device.get("connected", False),
-                        "state": device.get("state", {})
-                    })
-            
-            # Mettre à jour le cache
-            self._cache[cache_key] = devices
-            
-            return devices
-            
-        except Exception as e:
-            _LOGGER.error(f"Error getting devices: {e}")
-            return []
-    
-    def get_device(self, device_id):
-        """Get a specific device with 304 Not Modified support."""
-        try:
-            if not self._connect_socket():
-                return None
-            
-            url = f"{BASE_URL}/v1/devices/{device_id}/"
-            headers = self._get_headers()
-            
-            # Ajouter les headers de cache si disponibles
-            cache_key = f"device_{device_id}"
-            if cache_key in self._etags:
-                headers["If-None-Match"] = self._etags[cache_key]
-            if cache_key in self._last_modified:
-                headers["If-Modified-Since"] = self._last_modified[cache_key]
-            
-            response = requests.get(url, headers=headers, timeout=10)
-            
-            # Gérer le 304 Not Modified
-            if response.status_code == 304:
-                if cache_key in self._cache:
-                    return self._cache[cache_key]
-            
-            response.raise_for_status()
-            
-            # Stocker les headers de cache
-            if "ETag" in response.headers:
-                self._etags[cache_key] = response.headers["ETag"]
-            if "Last-Modified" in response.headers:
-                self._last_modified[cache_key] = response.headers["Last-Modified"]
-            
-            device = response.json()
-            result = {
-                "id": device.get("_id"),
-                "name": device.get("name"),
-                "type": device.get("type"),
-                "connected": device.get("connected", False),
-                "state": device.get("state", {})
+            self._connect_socket()
+            headers = {
+                **self._base_headers(),
+                # Utilisé par l'app officielle au lieu de Authorization: Bearer
+                "access-token": self.token,
+                **(extra_headers or {}),
             }
-            
-            # Mettre à jour le cache
-            self._cache[cache_key] = result
-            
-            return result
-            
-        except Exception as e:
-            _LOGGER.error(f"Error getting device: {e}")
-            return None
-    
-    def _invalidate_cache(self, device_id=None):
+            if json is not None:
+                headers["content-type"] = "application/json"
+            response = self._session.request(
+                method, url, headers=headers, json=json, timeout=REQUEST_TIMEOUT
+            )
+        except requests.RequestException as err:
+            raise GoodHomeConnectionError(f"Error talking to GoodHome: {err}") from err
+        if response.status_code == 401:
+            raise _Unauthorized
+        return response
+
+    def _request(self, method, url, *, json=None, extra_headers=None) -> requests.Response:
+        """Send a request, renewing the token once if it was rejected."""
+        with self._lock:
+            if not self.token or self._is_token_expired():
+                self.refresh_access_token()
+            try:
+                return self._attempt(method, url, json, extra_headers)
+            except _Unauthorized:
+                _LOGGER.info("GoodHome token rejected, renewing it")
+            self.refresh_access_token()
+            try:
+                return self._attempt(method, url, json, extra_headers)
+            except _Unauthorized as err:
+                raise GoodHomeAuthError("GoodHome rejected the renewed token") from err
+
+    def _get_cached(self, cache_key: str, url: str, parse: Callable[[Any], Any]) -> Any:
+        """GET with ETag / Last-Modified support (HTTP 304)."""
+        with self._lock:
+            return self._get_cached_locked(cache_key, url, parse)
+
+    def _get_cached_locked(self, cache_key: str, url: str, parse: Callable[[Any], Any]) -> Any:
+        conditional = {}
+        if cache_key in self._cache:
+            if cache_key in self._etags:
+                conditional["If-None-Match"] = self._etags[cache_key]
+            if cache_key in self._last_modified:
+                conditional["If-Modified-Since"] = self._last_modified[cache_key]
+
+        response = self._request("GET", url, extra_headers=conditional)
+
+        if response.status_code == 304 and cache_key in self._cache:
+            return self._cache[cache_key]
+        if not response.ok:
+            raise GoodHomeConnectionError(f"GET {url} failed (HTTP {response.status_code})")
+
+        try:
+            result = parse(response.json())
+        except ValueError as err:
+            raise GoodHomeConnectionError(f"Invalid JSON from {url}") from err
+
+        if "ETag" in response.headers:
+            self._etags[cache_key] = response.headers["ETag"]
+        if "Last-Modified" in response.headers:
+            self._last_modified[cache_key] = response.headers["Last-Modified"]
+        self._cache[cache_key] = result
+        return result
+
+    def _invalidate_cache(self, device_id=None) -> None:
         """Invalidate cache for a device or all devices."""
         if device_id:
-            # Invalider le cache pour un appareil spécifique
             cache_key = f"device_{device_id}"
-            if cache_key in self._cache:
-                del self._cache[cache_key]
-            if cache_key in self._etags:
-                del self._etags[cache_key]
-            if cache_key in self._last_modified:
-                del self._last_modified[cache_key]
+            self._cache.pop(cache_key, None)
+            self._etags.pop(cache_key, None)
+            self._last_modified.pop(cache_key, None)
         else:
-            # Invalider tout le cache
             self._cache.clear()
             self._etags.clear()
             self._last_modified.clear()
-    
-    def set_temperature(self, device_id, temperature):
-        """Set target temperature for a device."""
+
+    # ------------------------------------------------------------------
+    # Lecture
+    # ------------------------------------------------------------------
+
+    @staticmethod
+    def _parse_device(device: dict) -> dict:
+        return {
+            "id": device.get("_id"),
+            "name": device.get("name"),
+            "type": device.get("type"),
+            "connected": device.get("connected", False),
+            "state": device.get("state", {}),
+        }
+
+    def get_devices(self) -> list[dict]:
+        """Get all devices. Raises GoodHomeError on failure."""
+        return self._get_cached(
+            f"devices_{self.user_id}",
+            f"{BASE_URL}/v1/users/{self.user_id}/devices",
+            lambda data: [self._parse_device(d) for d in data.get("devices", [])],
+        )
+
+    def get_device(self, device_id) -> dict:
+        """Get a specific device. Raises GoodHomeError on failure."""
+        return self._get_cached(
+            f"device_{device_id}",
+            f"{BASE_URL}/v1/devices/{device_id}/",
+            self._parse_device,
+        )
+
+    # ------------------------------------------------------------------
+    # Écriture
+    # ------------------------------------------------------------------
+
+    def _patch_state(self, device_id, parameters: dict) -> bool:
+        """PATCH device parameters. Returns True on success."""
+        url = f"{BASE_URL}/v1/devices/{device_id}/state"
         try:
-            if not self._connect_socket():
-                return False
-            
-            url = f"{BASE_URL}/v1/devices/{device_id}/state"
-            headers = self._get_headers()
-            headers["content-type"] = "application/json"
-            
-            # Utiliser le format parameters avec overrideTemp et targetMode
-            data = {
-                "parameters": {
-                    "overrideTemp": temperature,
-                    "targetMode": 8  # Mode confort par défaut lors du changement de température
-                }
-            }
-            
-            response = requests.patch(url, headers=headers, json=data, timeout=10)
-            
-            # Invalider le cache après modification
-            self._invalidate_cache(device_id)
-            
-            # Si 401, rafraîchir le token et réessayer
-            if response.status_code == 401:
-                _LOGGER.warning("Received 401, refreshing token...")
-                if self.refresh_access_token():
-                    if not self._connect_socket():
-                        return False
-                    headers = self._get_headers()
-                    headers["content-type"] = "application/json"
-                    response = requests.patch(url, headers=headers, json=data, timeout=10)
-                else:
-                    return False
-            
-            response.raise_for_status()
-            
-            _LOGGER.info(f"Set temperature {temperature} for device {device_id}")
-            return True
-            
-        except Exception as e:
-            _LOGGER.error(f"Error setting temperature: {e}")
+            response = self._request("PATCH", url, json={"parameters": parameters})
+        except GoodHomeError as err:
+            _LOGGER.error("Failed to set %s on device %s: %s", parameters, device_id, err)
             return False
-    
-    def set_mode(self, device_id, mode):
-        """Set mode for a device."""
-        try:
-            if not self._connect_socket():
-                return False
-            
-            url = f"{BASE_URL}/v1/devices/{device_id}/state"
-            headers = self._get_headers()
-            headers["content-type"] = "application/json"
-            
-            # Utiliser le format parameters
-            data = {
-                "parameters": {
-                    "targetMode": mode
-                }
-            }
-            
-            response = requests.patch(url, headers=headers, json=data, timeout=10)
-            
-            # Invalider le cache après modification
+        finally:
             self._invalidate_cache(device_id)
-            
-            # Si 401, rafraîchir le token et réessayer
-            if response.status_code == 401:
-                _LOGGER.warning("Received 401, refreshing token...")
-                if self.refresh_access_token():
-                    if not self._connect_socket():
-                        return False
-                    headers = self._get_headers()
-                    headers["content-type"] = "application/json"
-                    response = requests.patch(url, headers=headers, json=data, timeout=10)
-                else:
-                    return False
-            
-            response.raise_for_status()
-            
-            _LOGGER.info(f"Set mode {mode} for device {device_id}")
-            return True
-            
-        except Exception as e:
-            _LOGGER.error(f"Error setting mode: {e}")
+
+        if not response.ok:
+            _LOGGER.error(
+                "Failed to set %s on device %s: HTTP %s",
+                parameters,
+                device_id,
+                response.status_code,
+            )
             return False
-    
-    def identify_device(self, device_id):
+        _LOGGER.info("Set %s on device %s", parameters, device_id)
+        return True
+
+    def set_temperature(self, device_id, temperature) -> bool:
+        """Set target temperature (override mode) for a device."""
+        return self._patch_state(
+            device_id, {"overrideTemp": temperature, "targetMode": 8}
+        )
+
+    def set_mode(self, device_id, mode) -> bool:
+        """Set targetMode for a device."""
+        return self._patch_state(device_id, {"targetMode": mode})
+
+    def identify_device(self, device_id) -> bool:
         """Make the device beep for identification."""
-        try:
-            if not self._connect_socket():
-                return False
-            
-            url = f"{BASE_URL}/v1/devices/{device_id}/state"
-            headers = self._get_headers()
-            headers["content-type"] = "application/json"
-            
-            # Envoyer la commande ping
-            data = {
-                "parameters": {
-                    "ping": 1
-                }
-            }
-            
-            response = requests.patch(url, headers=headers, json=data, timeout=10)
-            
-            # Si 401, rafraîchir le token et réessayer
-            if response.status_code == 401:
-                _LOGGER.warning("Received 401, refreshing token...")
-                if self.refresh_access_token():
-                    if not self._connect_socket():
-                        return False
-                    headers = self._get_headers()
-                    headers["content-type"] = "application/json"
-                    response = requests.patch(url, headers=headers, json=data, timeout=10)
-                else:
-                    return False
-            
-            response.raise_for_status()
-            
-            _LOGGER.info(f"Identified device {device_id} (ping)")
-            return True
-            
-        except Exception as e:
-            _LOGGER.error(f"Error identifying device: {e}")
-            return False
-    
-    def set_parameter(self, device_id, parameter_name, value):
-        """Set a generic parameter for a device (for switches)."""
-        try:
-            if not self._connect_socket():
-                return False
-            
-            url = f"{BASE_URL}/v1/devices/{device_id}/state"
-            headers = self._get_headers()
-            headers["content-type"] = "application/json"
-            
-            # L'API GoodHome attend des booléens JSON (true/false) pour les switches
-            # et des nombres pour les autres paramètres
-            data = {
-                "parameters": {
-                    parameter_name: value  # Envoyer directement: bool reste bool, int reste int
-                }
-            }
-            
-            response = requests.patch(url, headers=headers, json=data, timeout=10)
-            
-            # Invalider le cache après modification
-            self._invalidate_cache(device_id)
-            
-            # Si 401, rafraîchir le token et réessayer
-            if response.status_code == 401:
-                _LOGGER.warning("Received 401, refreshing token...")
-                if self.refresh_access_token():
-                    if not self._connect_socket():
-                        return False
-                    headers = self._get_headers()
-                    headers["content-type"] = "application/json"
-                    response = requests.patch(url, headers=headers, json=data, timeout=10)
-                else:
-                    return False
-            
-            response.raise_for_status()
-            
-            _LOGGER.info(f"Set parameter {parameter_name}={value} for device {device_id}")
-            return True
-            
-        except Exception as e:
-            _LOGGER.error(f"Error setting parameter {parameter_name}: {e}")
-            return False
-    
-    def set_temperature(self, device_id, temp_type, temperature):
+        return self._patch_state(device_id, {"ping": 1})
+
+    def set_parameter(self, device_id, parameter_name, value) -> bool:
+        """Set a generic parameter (bool stays bool, int stays int)."""
+        return self._patch_state(device_id, {parameter_name: value})
+
+    def set_setpoint(self, device_id, temp_type, temperature) -> bool:
         """Set a temperature setpoint (comfTemp, ecoTemp, antifTemp)."""
-        try:
-            if not self._connect_socket():
-                return False
-            
-            url = f"{BASE_URL}/v1/devices/{device_id}/state"
-            headers = self._get_headers()
-            headers["content-type"] = "application/json"
-            
-            # L'API attend des températures en float avec 1 décimale
-            data = {
-                "parameters": {
-                    temp_type: round(float(temperature), 1)
-                }
-            }
-            
-            response = requests.patch(url, headers=headers, json=data, timeout=10)
-            
-            # Invalider le cache après modification
-            self._invalidate_cache(device_id)
-            
-            # Si 401, rafraîchir le token et réessayer
-            if response.status_code == 401:
-                _LOGGER.warning("Received 401, refreshing token...")
-                if self.refresh_access_token():
-                    if not self._connect_socket():
-                        return False
-                    headers = self._get_headers()
-                    headers["content-type"] = "application/json"
-                    response = requests.patch(url, headers=headers, json=data, timeout=10)
-                else:
-                    return False
-            
-            response.raise_for_status()
-            
-            _LOGGER.info(f"Set temperature {temp_type}={temperature}°C for device {device_id}")
-            return True
-            
-        except Exception as e:
-            _LOGGER.error(f"Error setting temperature {temp_type}: {e}")
-            return False
+        return self._patch_state(device_id, {temp_type: round(float(temperature), 1)})
