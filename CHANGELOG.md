@@ -29,6 +29,7 @@ et ce projet adhère au [Semantic Versioning](https://semver.org/lang/fr/).
 - 🔒 Les requêtes vers GoodHome ne suivent plus les redirections HTTP : le jeton et les identifiants ne peuvent plus être renvoyés vers un autre serveur
 - 🔒 Le service `goodhome.identify_device` n'envoie au cloud que l'identifiant d'un radiateur connu (avant, une valeur arbitraire finissait dans l'URL de la requête)
 - 🔒 Les diagnostics masquent l'identifiant du compte dans le message de la dernière erreur
+- 🔒 Le jeton d'accès ne peut plus apparaître dans les journaux ni dans les diagnostics : certaines erreurs réseau recopiaient les en-têtes de la requête dans leur message
 
 ### Corrigé
 - 🐛 Le réglage de température du thermostat (climate) plantait : `set_temperature` était défini deux fois dans le client API
@@ -50,6 +51,13 @@ et ce projet adhère au [Semantic Versioning](https://semver.org/lang/fr/).
 - 🐛 Plantage des attributs du climate quand `targetTemp` est vide
 - 🐛 Le mode 30 (éco auto après absence) est affiché comme preset `eco` au lieu de `manual`
 - 🐛 Plateforme select en configuration YAML (KeyError)
+- 🐛 `climate.set_temperature` avec un `hvac_mode` ignorait le mode ; il est maintenant appliqué (avec Off, seul le hors-gel est envoyé)
+- 🐛 `climate.turn_on` / `climate.turn_off` étaient refusés : Off passe en hors-gel, On rend la main au planning (Auto)
+- 🐛 Une consigne hors pas (19,25 °C) était envoyée arrondie à 19,2 °C et jamais confirmée ; elle est ramenée au demi-degré
+- 🐛 Une réponse de connexion sans jeton demandait un nouveau mot de passe ; c'est désormais traité comme une panne passagère du cloud
+- 🐛 Une réponse illisible (encodage invalide) n'était pas rattrapée
+- 🐛 Après une commande, l'actualisation suivante relit toute la liste des radiateurs au lieu de s'appuyer sur le cache
+- 🔧 La confirmation des commandes vérifie toutes les 10 s (4 fois) au lieu de 5 s (8 fois) : HA n'actualise pas plus souvent que toutes les 10 s sur demande
 - 🔧 `hacs.json` : suppression de la clé obsolète `domains`, ajout de la version minimale de HA
 
 ### Technique

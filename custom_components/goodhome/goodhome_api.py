@@ -106,7 +106,14 @@ class GoodHomeAPI:
             ) as resp:
                 response = _Response(resp.status, await resp.text(), dict(resp.headers))
         except (aiohttp.ClientError, asyncio.TimeoutError) as err:
-            raise GoodHomeConnectionError(f"Cannot reach GoodHome: {err!r}") from err
+            # str(), not repr(): the repr of a ClientResponseError carries the
+            # request headers, so the access token would end up in the logs
+            # and in the diagnostics download.
+            raise GoodHomeConnectionError(
+                f"Cannot reach GoodHome: {type(err).__name__}: {err}"
+            ) from err
+        except UnicodeDecodeError as err:
+            raise GoodHomeConnectionError("GoodHome sent an unreadable response") from err
         if 300 <= response.status < 400 and response.status != 304:
             raise GoodHomeConnectionError(
                 f"GoodHome answered with an unexpected redirect (HTTP {response.status})"
@@ -139,8 +146,10 @@ class GoodHomeAPI:
             result = response.json()
         except ValueError as err:
             raise GoodHomeConnectionError(f"Invalid JSON from GoodHome {path}") from err
-        if not isinstance(result, dict) or "token" not in result:
-            raise GoodHomeAuthError(f"No token in GoodHome {path} response")
+        if not isinstance(result, dict) or not result.get("token"):
+            # A 200 without a token is a cloud hiccup, not a wrong password:
+            # an auth error here would send the user to the re-login form.
+            raise GoodHomeConnectionError(f"No token in GoodHome {path} response")
         return result
 
     async def login(self) -> bool:
@@ -341,7 +350,9 @@ class GoodHomeAPI:
                 _LOGGER.error("Failed to set %s on device %s: %s", parameters, device_id, err)
                 return False
             finally:
-                self._invalidate_cache(device_id)
+                # Polling reads the devices_<user> list, not device_<id>:
+                # drop everything so the next refresh sees the new state.
+                self._invalidate_cache()
 
         if not response.ok:
             _LOGGER.error(

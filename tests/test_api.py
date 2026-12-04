@@ -92,10 +92,40 @@ async def test_login_unreachable(error) -> None:
         await api.login()
 
 
-async def test_login_without_a_token_in_the_answer() -> None:
-    api = make_api({"/v1/auth/login": [Resp(200, ["not", "a", "dict"])]})
-    with pytest.raises(GoodHomeAuthError):
+@pytest.mark.parametrize("body", [["not", "a", "dict"], {"id": "u1"}, {"token": ""}])
+async def test_login_without_a_token_is_not_a_wrong_password(body) -> None:
+    """A 200 without a token is a cloud hiccup: no re-login form for that."""
+    api = make_api({"/v1/auth/login": [Resp(200, body)]})
+    with pytest.raises(GoodHomeConnectionError):
         await api.login()
+
+
+class UndecodableResp(Resp):
+    async def text(self):
+        raise UnicodeDecodeError("utf-8", bytes([0xFF]), 0, 1, "invalid start byte")
+
+
+async def test_undecodable_answer_is_a_connection_error() -> None:
+    api = make_api({"/v1/auth/login": [UndecodableResp(200)]})
+    with pytest.raises(GoodHomeConnectionError):
+        await api.login()
+
+
+async def test_errors_never_carry_the_token() -> None:
+    """repr() of an aiohttp ClientResponseError includes the request headers."""
+    from aiohttp.client_reqrep import RequestInfo
+    from multidict import CIMultiDict, CIMultiDictProxy
+    from yarl import URL
+
+    url = URL("https://shkf02.goodhome.com/v1/users/u1/devices")
+    info = RequestInfo(url, "GET", CIMultiDictProxy(CIMultiDict({"access-token": "old-token"})), url)
+    error = aiohttp.ClientResponseError(info, (), status=400, message="Bad header")
+    api = make_api({"socket.io": [SOCKET], "/devices": [error]}, logged_in=True)
+    with pytest.raises(GoodHomeConnectionError) as err:
+        await api.get_devices()
+    assert "old-token" not in str(err.value)
+    assert "old-token" not in repr(err.value)
+    assert "ClientResponseError" in str(err.value)
 
 
 async def test_get_devices_uses_etag_cache() -> None:
@@ -165,6 +195,17 @@ async def test_command_payloads() -> None:
     assert last_body() == {"parameters": {"ping": 1}}
     assert await api.set_parameters("d1", {"noprog": False, "targetMode": 0})
     assert last_body() == {"parameters": {"noprog": False, "targetMode": 0}}
+
+
+async def test_command_forces_a_fresh_device_list() -> None:
+    """After a command, the next poll must not send If-None-Match."""
+    api = make_api(
+        {"socket.io": [SOCKET], "/devices": [DEVICES], "/state": [Resp(200, {})]}, logged_in=True
+    )
+    await api.get_devices()
+    await api.set_mode("d1", 9)
+    await api.get_devices()
+    assert "If-None-Match" not in api._session.calls[-1][2]["headers"]
 
 
 async def test_command_failure_returns_false() -> None:

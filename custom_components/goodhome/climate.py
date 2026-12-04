@@ -3,6 +3,7 @@ import logging
 import asyncio
 
 from homeassistant.components.climate import (
+    ATTR_HVAC_MODE,
     ClimateEntity,
     ClimateEntityFeature,
     HVACAction,
@@ -62,7 +63,10 @@ class GoodHomeClimate(GoodHomeConfirmMixin, GoodHomeEntity, ClimateEntity):
     
     _attr_temperature_unit = UnitOfTemperature.CELSIUS
     _attr_supported_features = (
-        ClimateEntityFeature.TARGET_TEMPERATURE | ClimateEntityFeature.PRESET_MODE
+        ClimateEntityFeature.TARGET_TEMPERATURE
+        | ClimateEntityFeature.PRESET_MODE
+        | ClimateEntityFeature.TURN_ON
+        | ClimateEntityFeature.TURN_OFF
     )
     _attr_hvac_modes = [HVACMode.AUTO, HVACMode.HEAT, HVACMode.OFF]
     _attr_preset_modes = PRESET_MODES
@@ -237,6 +241,13 @@ class GoodHomeClimate(GoodHomeConfirmMixin, GoodHomeEntity, ClimateEntity):
 
     async def async_set_temperature(self, **kwargs):
         """Set new target temperature with debounce."""
+        # climate.set_temperature peut aussi porter un hvac_mode : HA le
+        # transmet tel quel, c'est à l'entité de l'appliquer.
+        hvac_mode = kwargs.get(ATTR_HVAC_MODE)
+        if hvac_mode is not None:
+            await self.async_set_hvac_mode(hvac_mode)
+            if hvac_mode == HVACMode.OFF:
+                return  # Hors-gel : la consigne est celle du radiateur
         temperature = kwargs.get(ATTR_TEMPERATURE)
         if temperature is None:
             return
@@ -247,7 +258,11 @@ class GoodHomeClimate(GoodHomeConfirmMixin, GoodHomeEntity, ClimateEntity):
         self._async_cancel_confirmation()
 
         # Mettre à jour l'affichage immédiatement avec la valeur locale
-        self._set_pending(temperature=temperature)
+        # (en gardant le mode demandé dans le même appel, le cas échéant)
+        self._set_pending(
+            temperature=temperature,
+            hvac_mode=self._pending_hvac_mode if hvac_mode is not None else None,
+        )
         self.async_write_ha_state()
 
         self._debounce_task = self.hass.async_create_background_task(
@@ -319,6 +334,17 @@ class GoodHomeClimate(GoodHomeConfirmMixin, GoodHomeEntity, ClimateEntity):
             lambda: self._device_hvac_mode() == hvac_mode,
             f"HVAC mode {hvac_mode}",
         )
+
+    async def async_turn_on(self) -> None:
+        """Turn on = back to the radiator's own schedule.
+
+        HA's default would pick HEAT, i.e. manual comfort with no end time.
+        """
+        await self.async_set_hvac_mode(HVACMode.AUTO)
+
+    async def async_turn_off(self) -> None:
+        """Turn off = manual frost protection."""
+        await self.async_set_hvac_mode(HVACMode.OFF)
 
     async def async_set_preset_mode(self, preset_mode: str):
         """Set new preset mode."""
