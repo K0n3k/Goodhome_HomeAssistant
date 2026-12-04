@@ -2,12 +2,14 @@
 import logging
 from datetime import timedelta
 
+import voluptuous as vol
+
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryAuthFailed, ConfigEntryNotReady
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
-from homeassistant.helpers import discovery
+from homeassistant.helpers import config_validation as cv, discovery
 
 from .const import CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL
 from .goodhome_api import GoodHomeAPI, GoodHomeAuthError, GoodHomeError
@@ -15,6 +17,23 @@ from .goodhome_api import GoodHomeAPI, GoodHomeAuthError, GoodHomeError
 _LOGGER = logging.getLogger(__name__)
 
 DOMAIN = "goodhome"
+
+# Configuration YAML historique (l'interface reste la voie recommandée)
+CONFIG_SCHEMA = vol.Schema(
+    {
+        DOMAIN: vol.Schema(
+            {
+                vol.Optional("email"): cv.string,
+                vol.Optional("password"): cv.string,
+                vol.Optional("user_id"): cv.string,
+                vol.Optional("token"): cv.string,
+            },
+            extra=vol.ALLOW_EXTRA,
+        )
+    },
+    extra=vol.ALLOW_EXTRA,
+)
+
 PLATFORMS = [Platform.CLIMATE, Platform.SENSOR, Platform.BINARY_SENSOR, Platform.SWITCH, Platform.SELECT, Platform.NUMBER]
 
 

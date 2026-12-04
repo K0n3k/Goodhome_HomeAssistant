@@ -144,5 +144,17 @@
         "name": "Antifreeze Temperature"
       }
     }
+  },
+  "services": {
+    "identify_device": {
+      "name": "Identify device",
+      "description": "Makes a GoodHome radiator blink so you can find it.",
+      "fields": {
+        "device_id": {
+          "name": "Device ID",
+          "description": "GoodHome identifier of the radiator (shown in the device info sensor)."
+        }
+      }
+    }
   }
 }

@@ -1,0 +1,7 @@
+identify_device:
+  fields:
+    device_id:
+      required: true
+      example: "5f1c2d3e4a5b6c7d8e9f0a1b"
+      selector:
+        text:
