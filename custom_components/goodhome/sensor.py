@@ -34,14 +34,19 @@ SENSORS = [
     ("power_consumption", "power_consumption", "W", SensorDeviceClass.POWER, _M, None),
     ("device_info", "device_info", None, None, None, EntityCategory.DIAGNOSTIC),
     # Période d'auto-apprentissage de 14 jours
-    ("self_learning_days", "self_learning_days", "d", None, None, None),
+    ("self_learning_days", "self_learning_days", "d", None, None, EntityCategory.DIAGNOSTIC),
 ]
+
+# Doublons des entités number (réglables) : désactivés sur les nouvelles installations
+DISABLED_BY_DEFAULT = {"comfort_temp", "eco_temp", "antifreeze_temp"}
 
 
 def _entities(coordinator, api, device, power_overrides=None):
     entities = [GoodHomeSensor(coordinator, device, *spec) for spec in SENSORS]
     for entity in entities:
         entity._power_override = (power_overrides or {}).get(device["id"])
+        if entity._sensor_type in DISABLED_BY_DEFAULT:
+            entity._attr_entity_registry_enabled_default = False
     return entities
 
 
@@ -72,6 +77,15 @@ class GoodHomeSensor(GoodHomeDeviceMixin, CoordinatorEntity, SensorEntity):
 
     # Puissance nominale saisie dans les options (W), None = lue dans le modèle
     _power_override: int | None = None
+
+    # Gardés dans l'état (templates) mais pas dans l'historique : la base
+    # enregistrait ces valeurs, déjà présentes ailleurs, à chaque actualisation.
+    _unrecorded_attributes = frozenset({
+        "device_type", "power_watts", "power_source", "firmware_version", "hardware_version",
+        "code_name", "room_name", "fault_system", "window_timeout", "override_time",
+        "self_learning", "self_learning_improve", "self_learning_days", "connected",
+        "device_id", "antifreeze_temp", "override_temp",
+    })
     
     def __init__(
         self,

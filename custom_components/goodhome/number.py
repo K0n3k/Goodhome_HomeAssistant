@@ -2,7 +2,7 @@
 import logging
 
 from homeassistant.components.number import NumberEntity, NumberMode
-from homeassistant.const import UnitOfTemperature
+from homeassistant.const import EntityCategory, UnitOfTemperature
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
@@ -43,6 +43,12 @@ async def async_setup_entry(hass, entry, async_add_entities):
 
 class GoodHomeTemperatureNumber(GoodHomeDeviceMixin, GoodHomeConfirmMixin, CoordinatorEntity, NumberEntity):
     """Representation of a GoodHome Temperature Number."""
+
+    # Réglages du radiateur : rangés dans « Configuration » sur la page de l'appareil
+    _attr_entity_category = EntityCategory.CONFIG
+    # Gardés dans l'état (templates) mais pas dans l'historique : la base
+    # enregistrait ces valeurs, déjà présentes ailleurs, à chaque actualisation.
+    _unrecorded_attributes = frozenset({"parameter", "target_temp", "current_temp", "description"})
     
     def __init__(self, coordinator, api, device, parameter_name, translation_key, icon):
         """Initialize the number."""

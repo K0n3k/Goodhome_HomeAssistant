@@ -61,11 +61,16 @@ class GoodHomeConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         errors = {}
 
         if user_input is not None:
-            email = user_input[CONF_EMAIL]
+            email = user_input[CONF_EMAIL].strip()
             password = user_input[CONF_PASSWORD]
 
-            await self.async_set_unique_id(email)
+            # Un email ne dépend pas de la casse : Me@x.com et me@x.com sont le même compte.
+            # Les entrées créées avant gardent leur unique_id d'origine, d'où la boucle.
+            await self.async_set_unique_id(email.lower())
             self._abort_if_unique_id_configured()
+            for entry in self._async_current_entries(include_ignore=False):
+                if str(entry.data.get(CONF_EMAIL, "")).strip().lower() == email.lower():
+                    return self.async_abort(reason="already_configured")
 
             # Tester la connexion
             if error := await self._async_validate_login(email, password):

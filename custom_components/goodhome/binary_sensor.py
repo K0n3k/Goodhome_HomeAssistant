@@ -5,6 +5,7 @@ from homeassistant.components.binary_sensor import (
     BinarySensorDeviceClass,
     BinarySensorEntity,
 )
+from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
@@ -45,6 +46,12 @@ async def async_setup_entry(hass, entry, async_add_entities):
 
 class GoodHomeBinarySensor(GoodHomeDeviceMixin, CoordinatorEntity, BinarySensorEntity):
     """Representation of a GoodHome Binary Sensor."""
+
+    # Connexion, défaut et apprentissage : rangés dans « Diagnostic »
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+    # Gardés dans l'état (templates) mais pas dans l'historique : la base
+    # enregistrait ces valeurs, déjà présentes ailleurs, à chaque actualisation.
+    _unrecorded_attributes = frozenset({"self_learning_days", "self_learning_enabled"})
     
     def __init__(self, coordinator, device, sensor_type, translation_key, device_class):
         """Initialize the binary sensor."""

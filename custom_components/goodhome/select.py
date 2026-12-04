@@ -76,6 +76,12 @@ class GoodHomeTargetModeSelect(GoodHomeDeviceMixin, GoodHomeConfirmMixin, Coordi
     _attr_icon = "mdi:target"
     _attr_has_entity_name = True
     _attr_translation_key = "target_mode"
+    # Gardés dans l'état (templates) mais pas dans l'historique : la base
+    # enregistrait ces valeurs, déjà présentes ailleurs, à chaque actualisation.
+    _unrecorded_attributes = frozenset({
+        "target_temp", "eco_temp", "comfort_temp", "antifreeze_temp", "override_temp",
+        "manual_mode", "self_learning", "occupancy_status",
+    })
     
     def __init__(self, coordinator, api, device):
         """Initialize the select entity."""

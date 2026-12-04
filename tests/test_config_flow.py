@@ -163,3 +163,42 @@ async def test_options_device_power_without_devices(
     result = await hass.config_entries.options.async_configure(result["flow_id"], {"next_step_id": "device_power"})
     assert result["type"] is FlowResultType.ABORT
     assert result["reason"] == "no_devices"
+
+
+@pytest.mark.parametrize("typed", ["ME@example.com", "  me@Example.com "])
+async def test_user_flow_rejects_same_account_with_other_case(
+    hass: HomeAssistant, mock_api: FakeGoodHomeAPI, config_entry: MockConfigEntry, typed
+) -> None:
+    config_entry.add_to_hass(hass)
+    result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": SOURCE_USER})
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {CONF_EMAIL: typed, CONF_PASSWORD: PASSWORD}
+    )
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "already_configured"
+    mock_api.login.assert_not_called()
+
+
+async def test_user_flow_rejects_account_of_an_older_entry(
+    hass: HomeAssistant, mock_api: FakeGoodHomeAPI
+) -> None:
+    """Entries made before used the email as typed for their unique_id."""
+    MockConfigEntry(
+        domain=DOMAIN, unique_id="Me@Example.com", data={CONF_EMAIL: "Me@Example.com", CONF_PASSWORD: "x"}
+    ).add_to_hass(hass)
+    result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": SOURCE_USER})
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {CONF_EMAIL: "me@example.com", CONF_PASSWORD: PASSWORD}
+    )
+    assert result["reason"] == "already_configured"
+
+
+async def test_user_flow_stores_email_trimmed_with_lowercase_unique_id(
+    hass: HomeAssistant, mock_api: FakeGoodHomeAPI, skip_setup
+) -> None:
+    result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": SOURCE_USER})
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {CONF_EMAIL: " Me@Example.com ", CONF_PASSWORD: PASSWORD}
+    )
+    assert result["data"][CONF_EMAIL] == "Me@Example.com"
+    assert result["result"].unique_id == "me@example.com"

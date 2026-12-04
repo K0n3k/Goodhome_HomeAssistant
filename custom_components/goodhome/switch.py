@@ -2,6 +2,7 @@
 import logging
 
 from homeassistant.components.switch import SwitchEntity
+from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
@@ -44,6 +45,14 @@ async def async_setup_entry(hass, entry, async_add_entities):
 
 class GoodHomeSwitch(GoodHomeDeviceMixin, GoodHomeConfirmMixin, CoordinatorEntity, SwitchEntity):
     """Representation of a GoodHome Switch."""
+
+    # Réglages du radiateur : rangés dans « Configuration » sur la page de l'appareil
+    _attr_entity_category = EntityCategory.CONFIG
+    # Gardés dans l'état (templates) mais pas dans l'historique : la base
+    # enregistrait ces valeurs, déjà présentes ailleurs, à chaque actualisation.
+    _unrecorded_attributes = frozenset({
+        "window_timeout_minutes", "self_learning_improve", "self_learning_days", "description",
+    })
     
     def __init__(self, coordinator, api, device, parameter_name, translation_key, icon):
         """Initialize the switch."""

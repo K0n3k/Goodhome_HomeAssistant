@@ -22,6 +22,7 @@ from .entity import GoodHomeConfirmMixin, GoodHomeDeviceMixin, as_bool, async_ad
 _LOGGER = logging.getLogger(__name__)
 
 PRESET_MANUAL = "manual"
+PRESET_MODES = [PRESET_COMFORT, PRESET_ECO, PRESET_MANUAL, PRESET_AWAY]
 
 # Modes du planning (utilisés quand le cloud n'envoie pas noprog)
 SCHEDULE_TARGET_MODES = (30, 60, 61)
@@ -58,13 +59,24 @@ async def async_setup_entry(hass, entry, async_add_entities):
 
 class GoodHomeClimate(GoodHomeDeviceMixin, GoodHomeConfirmMixin, CoordinatorEntity, ClimateEntity):
     """Representation of a GoodHome Climate device."""
+
+    _attr_translation_key = "thermostat"
+    # Gardés dans l'état (templates) mais pas dans l'historique : la base
+    # enregistrait ces valeurs, déjà présentes ailleurs, à chaque actualisation.
+    _unrecorded_attributes = frozenset({
+        "humidity", "window_open", "occupancy", "duty_cycle", "eco_temperature",
+        "comfort_temperature", "antifreeze_temperature", "override_temperature",
+        "override_time", "self_learning", "self_learning_improve", "self_learning_days",
+        "firmware_version", "hardware_version", "code_name", "room_name",
+        "window_timeout", "fault_system", "temperature_range", "temperature_color",
+    })
     
     _attr_temperature_unit = UnitOfTemperature.CELSIUS
     _attr_supported_features = (
         ClimateEntityFeature.TARGET_TEMPERATURE | ClimateEntityFeature.PRESET_MODE
     )
     _attr_hvac_modes = [HVACMode.AUTO, HVACMode.HEAT, HVACMode.OFF]
-    _attr_preset_modes = [PRESET_COMFORT, PRESET_ECO, PRESET_MANUAL, PRESET_AWAY]
+    _attr_preset_modes = PRESET_MODES
     _attr_min_temp = 7
     _attr_max_temp = 30
     _attr_target_temperature_step = 0.5

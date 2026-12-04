@@ -147,5 +147,7 @@ async def test_every_entity_has_its_own_name(
     await setup_entry(hass, config_entry)
     device_names = {device["name"] for device in mock_api.devices}
     for entry in er.async_entries_for_config_entry(er.async_get(hass), config_entry.entry_id):
+        if entry.disabled:
+            continue
         name = hass.states.get(entry.entity_id).name
         assert name not in device_names or entry.domain == "climate", entry.entity_id

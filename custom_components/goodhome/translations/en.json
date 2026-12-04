@@ -57,6 +57,20 @@
     }
   },
   "entity": {
+    "climate": {
+      "thermostat": {
+        "state_attributes": {
+          "preset_mode": {
+            "state": {
+              "comfort": "Comfort",
+              "eco": "Eco",
+              "away": "Away",
+              "manual": "Manual"
+            }
+          }
+        }
+      }
+    },
     "sensor": {
       "current_temp": {
         "name": "Current Temperature"
