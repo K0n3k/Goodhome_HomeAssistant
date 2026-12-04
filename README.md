@@ -85,7 +85,11 @@ Un radiateur ajouté dans l'application GoodHome apparaît tout seul à l'actual
 ### Climate
 - `climate.xxx` - Contrôle du thermostat
   - Température cible
-  - Modes HVAC (Heat, Off)
+  - Modes HVAC :
+    - **Auto** : le radiateur suit son planning (mode manuel désactivé)
+    - **Heat** : manuel, température confort
+    - **Off** : hors-gel
+  - Action affichée : **Chauffe** quand le radiateur consomme (taux de chauffe > 0), sinon **Inactif**
   - Presets (Confort, Éco, Manuel, Absence)
   - Attributs étendus :
     - `eco_reason` : `manual` / `absence` / `schedule` / `null`

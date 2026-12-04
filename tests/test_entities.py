@@ -53,7 +53,7 @@ async def test_climate_hvac_and_presets(hass: HomeAssistant, loaded: FakeGoodHom
     climate = entity_id(hass, "climate", "goodhome_climate_d1")
 
     await call(hass, "climate", "set_hvac_mode", climate, hvac_mode=HVACMode.OFF)
-    loaded.set_mode.assert_called_with("d1", 3)
+    loaded.set_parameters.assert_called_with("d1", {"noprog": True, "targetMode": 3})
     assert hass.states.get(climate).state == HVACMode.OFF
 
     await call(hass, "climate", "set_preset_mode", climate, preset_mode="eco")
@@ -64,7 +64,7 @@ async def test_climate_hvac_and_presets(hass: HomeAssistant, loaded: FakeGoodHom
 
 async def test_climate_failed_command_raises(hass: HomeAssistant, loaded: FakeGoodHomeAPI) -> None:
     climate = entity_id(hass, "climate", "goodhome_climate_d1")
-    loaded.set_mode.return_value = False
+    loaded.set_parameters.return_value = False
     with pytest.raises(HomeAssistantError):
         await call(hass, "climate", "set_hvac_mode", climate, hvac_mode=HVACMode.OFF)
     assert hass.states.get(climate).state == HVACMode.HEAT  # optimistic state dropped
@@ -79,6 +79,69 @@ async def test_climate_eco_after_absence_is_eco_preset(
     state = hass.states.get(climate)
     assert state.attributes["preset_mode"] == "eco"
     assert state.attributes["eco_reason"] == "absence"
+
+
+async def refresh(hass: HomeAssistant) -> None:
+    await hass.data[DOMAIN][next(iter(hass.data[DOMAIN]))]["coordinator"].async_refresh()
+
+
+async def test_climate_auto_returns_to_the_schedule(hass: HomeAssistant, loaded: FakeGoodHomeAPI) -> None:
+    climate = entity_id(hass, "climate", "goodhome_climate_d1")
+    assert HVACMode.AUTO in hass.states.get(climate).attributes["hvac_modes"]
+
+    def apply(device_id, parameters):
+        loaded.devices[0]["state"].update(parameters)
+        loaded.devices[0]["state"]["targetMode"] = 61  # le radiateur reprend son planning
+        return True
+
+    loaded.set_parameters.side_effect = apply
+    await call(hass, "climate", "set_hvac_mode", climate, hvac_mode=HVACMode.AUTO)
+    loaded.set_parameters.assert_called_once_with("d1", {"noprog": False, "targetMode": 0})
+    assert hass.states.get(climate).state == HVACMode.AUTO
+
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert hass.states.get(climate).state == HVACMode.AUTO  # confirmé par le cloud
+
+
+@pytest.mark.parametrize(
+    ("noprog", "target_mode", "expected"),
+    [
+        (False, 61, HVACMode.AUTO),  # planning, période éco
+        (False, 0, HVACMode.AUTO),  # vient de repasser au planning
+        ("0", 60, HVACMode.AUTO),
+        (True, 1, HVACMode.HEAT),
+        ("1", 9, HVACMode.HEAT),
+        (False, 3, HVACMode.OFF),  # hors-gel, quel que soit noprog
+        (None, 60, HVACMode.AUTO),  # sans noprog : déduit du mode
+        (None, 9, HVACMode.HEAT),
+        (None, 0, HVACMode.HEAT),  # 0 n'est plus pris pour OFF
+    ],
+)
+async def test_climate_hvac_mode_from_the_cloud(
+    hass: HomeAssistant, loaded: FakeGoodHomeAPI, noprog, target_mode, expected
+) -> None:
+    climate = entity_id(hass, "climate", "goodhome_climate_d1")
+    state = loaded.devices[0]["state"]
+    state["targetMode"] = target_mode
+    if noprog is None:
+        state.pop("noprog", None)
+    else:
+        state["noprog"] = noprog
+    await refresh(hass)
+    assert hass.states.get(climate).state == expected
+
+
+@pytest.mark.parametrize(
+    ("duty_cycle", "target_mode", "expected"),
+    [(50, 9, "heating"), (0, 9, "idle"), (0, 3, "off"), (30, 3, "heating"), (None, 9, None)],
+)
+async def test_climate_shows_heating_or_idle(
+    hass: HomeAssistant, loaded: FakeGoodHomeAPI, duty_cycle, target_mode, expected
+) -> None:
+    climate = entity_id(hass, "climate", "goodhome_climate_d1")
+    loaded.devices[0]["state"].update(dutyCycle=duty_cycle, targetMode=target_mode)
+    await refresh(hass)
+    assert hass.states.get(climate).attributes.get("hvac_action") == expected
 
 
 # ---------------------------------------------------------------- switch

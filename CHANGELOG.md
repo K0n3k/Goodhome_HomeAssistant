@@ -15,6 +15,8 @@ et ce projet adhère au [Semantic Versioning](https://semver.org/lang/fr/).
 - 🌐 Les modes du select sont traduits selon la langue de Home Assistant
 - 🩺 Téléchargement des diagnostics, sans email, mot de passe ni jetons
 - 🏷️ La page de chaque radiateur affiche son modèle et ses versions firmware et matériel (mises à jour quand le firmware change)
+- 🗓️ Mode **Auto** sur le thermostat : le radiateur reprend son planning (comme dans ESPHome_GoodHome, Heat et Off activent le mode manuel)
+- 🔥 Le thermostat affiche **Chauffe** / **Inactif** selon le taux de chauffe
 - ➕ Un radiateur ajouté dans l'application GoodHome apparaît sans recharger l'intégration ; un radiateur retiré du compte peut être supprimé depuis sa page
 - 🔐 Reconnexion après un changement de mot de passe GoodHome : Home Assistant demande le nouveau mot de passe au lieu d'obliger à supprimer et réajouter l'intégration (entités et réglages conservés)
 
@@ -35,6 +37,7 @@ et ce projet adhère au [Semantic Versioning](https://semver.org/lang/fr/).
 - 🐛 Le service `goodhome.identify_device` n'existait qu'avec la configuration YAML ; il est disponible avec la configuration par l'interface et signale les erreurs
 - 🐛 Le capteur « apprentissage en amélioration » n'avait pas de nom propre (il s'appelait comme le radiateur) ; noms traduits pour les capteurs binaires
 - 🐛 Consommation électrique « inconnue » au lieu de 0 W quand la puissance du radiateur n'est pas connue (renseignez-la dans les options)
+- 🐛 Le mode 0 (« par défaut ») n'est plus affiché comme Off : le thermostat montre Auto ou Heat selon le mode manuel
 - 🐛 Le capteur « Problème » ne s'allume plus quand le cloud renvoie un code de défaut vide
 - 🐛 La valeur optimiste d'un `number` non confirmé restait affichée indéfiniment
 - 🐛 Plantage des attributs du climate quand `targetTemp` est vide

@@ -63,7 +63,9 @@ class FakeGoodHomeAPI:
         self.devices = copy.deepcopy(DEVICES)
         self.login = MagicMock(return_value=True)
         self.get_devices = MagicMock(side_effect=lambda: copy.deepcopy(self.devices))
-        for name in ("set_temperature", "set_mode", "set_parameter", "set_setpoint", "identify_device"):
+        for name in (
+            "set_temperature", "set_mode", "set_parameter", "set_parameters", "set_setpoint", "identify_device"
+        ):
             setattr(self, name, MagicMock(return_value=True))
 
 
