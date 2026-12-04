@@ -6,8 +6,13 @@ import voluptuous as vol
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import Platform
-from homeassistant.core import HomeAssistant
-from homeassistant.exceptions import ConfigEntryAuthFailed, ConfigEntryNotReady
+from homeassistant.core import HomeAssistant, ServiceCall
+from homeassistant.exceptions import (
+    ConfigEntryAuthFailed,
+    ConfigEntryNotReady,
+    HomeAssistantError,
+    ServiceValidationError,
+)
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 from homeassistant.helpers import config_validation as cv, discovery
 
@@ -33,6 +38,10 @@ CONFIG_SCHEMA = vol.Schema(
     },
     extra=vol.ALLOW_EXTRA,
 )
+
+SERVICE_IDENTIFY_DEVICE = "identify_device"
+ATTR_DEVICE_ID = "device_id"
+IDENTIFY_SCHEMA = vol.Schema({vol.Required(ATTR_DEVICE_ID): cv.string})
 
 PLATFORMS = [Platform.CLIMATE, Platform.SENSOR, Platform.BINARY_SENSOR, Platform.SWITCH, Platform.SELECT, Platform.NUMBER]
 
@@ -61,9 +70,38 @@ def _create_coordinator(
     )
 
 
+def _runtimes(hass: HomeAssistant):
+    """Yield (coordinator, api) for the YAML setup and every loaded entry."""
+    data = hass.data.get(DOMAIN, {})
+    if "coordinator" in data:  # configuration YAML
+        yield data["coordinator"], data["api"]
+    for runtime in data.values():
+        if isinstance(runtime, dict) and "coordinator" in runtime:
+            yield runtime["coordinator"], runtime["api"]
+
+
+async def _async_identify_device(hass: HomeAssistant, call: ServiceCall) -> None:
+    """Make a radiator blink. Only ids of known radiators are sent to the cloud."""
+    device_id = call.data[ATTR_DEVICE_ID]
+    for coordinator, api in _runtimes(hass):
+        if any(device["id"] == device_id for device in coordinator.data or []):
+            if not await hass.async_add_executor_job(api.identify_device, device_id):
+                raise HomeAssistantError(f"GoodHome did not accept identify for {device_id}")
+            return
+    raise ServiceValidationError(f"Unknown GoodHome device: {device_id}")
+
+
 async def async_setup(hass: HomeAssistant, config: dict) -> bool:
     """Set up the GoodHome component from yaml configuration."""
     hass.data.setdefault(DOMAIN, {})
+
+    # Enregistré ici pour que le service existe aussi avec la configuration par l'interface
+    async def async_identify_device(call: ServiceCall) -> None:
+        await _async_identify_device(hass, call)
+
+    hass.services.async_register(
+        DOMAIN, SERVICE_IDENTIFY_DEVICE, async_identify_device, schema=IDENTIFY_SCHEMA
+    )
 
     if DOMAIN not in config:
         return True
@@ -97,15 +135,6 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
 
     hass.data[DOMAIN]["coordinator"] = coordinator
     hass.data[DOMAIN]["api"] = api
-
-    # Register identify service
-    async def async_identify_device(call):
-        """Handle the identify device service call."""
-        device_id = call.data.get("device_id")
-        if device_id:
-            await hass.async_add_executor_job(api.identify_device, device_id)
-
-    hass.services.async_register(DOMAIN, "identify_device", async_identify_device)
 
     # Charger les plateformes
     for platform in PLATFORMS:

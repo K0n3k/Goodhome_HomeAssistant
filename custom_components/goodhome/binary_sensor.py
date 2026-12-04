@@ -24,7 +24,7 @@ async def async_setup_platform(hass, config, async_add_entities, discovery_info=
                 coordinator,
                 device,
                 "connectivity",
-                "Connectivity",
+                "connectivity",
                 BinarySensorDeviceClass.CONNECTIVITY,
             )
         )
@@ -34,7 +34,7 @@ async def async_setup_platform(hass, config, async_add_entities, discovery_info=
                 coordinator,
                 device,
                 "self_learning_improve",
-                "Self Learning Improve",
+                "self_learning_improve",
                 None,
             )
         )
@@ -44,7 +44,7 @@ async def async_setup_platform(hass, config, async_add_entities, discovery_info=
                 coordinator,
                 device,
                 "problem",
-                "Problem",
+                "problem",
                 BinarySensorDeviceClass.PROBLEM,
             )
         )
@@ -65,7 +65,7 @@ async def async_setup_entry(hass, entry, async_add_entities):
                 coordinator,
                 device,
                 "connectivity",
-                "Connectivity",
+                "connectivity",
                 BinarySensorDeviceClass.CONNECTIVITY,
             )
         )
@@ -75,7 +75,7 @@ async def async_setup_entry(hass, entry, async_add_entities):
                 coordinator,
                 device,
                 "self_learning_improve",
-                "Self Learning Improve",
+                "self_learning_improve",
                 None,
             )
         )
@@ -85,7 +85,7 @@ async def async_setup_entry(hass, entry, async_add_entities):
                 coordinator,
                 device,
                 "problem",
-                "Problem",
+                "problem",
                 BinarySensorDeviceClass.PROBLEM,
             )
         )
@@ -148,8 +148,8 @@ class GoodHomeBinarySensor(CoordinatorEntity, BinarySensorEntity):
                     return device["state"].get("selfLearningImprove", False)
             elif self._sensor_type == "problem":
                 if device.get("state"):
-                    fault = device["state"].get("faultSystem", 0)
-                    return fault != 0
+                    # null ou absent = pas de défaut
+                    return bool(device["state"].get("faultSystem"))
         return False
     
     @property

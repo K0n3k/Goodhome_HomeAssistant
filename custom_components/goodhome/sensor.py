@@ -374,7 +374,8 @@ class GoodHomeSensor(CoordinatorEntity, SensorEntity):
                 if power_watts is not None and duty_cycle is not None:
                     # duty_cycle est en %, donc diviser par 100
                     return round((duty_cycle / 100.0) * power_watts, 1)
-                return 0
+                # Puissance inconnue : « inconnu » plutôt qu'un 0 W faux dans l'énergie
+                return None
             elif self._sensor_type == "device_info":
                 # Retourner un résumé textuel
                 fw_ver = state.get("fwVer", "Unknown")

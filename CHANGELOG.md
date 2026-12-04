@@ -18,6 +18,8 @@ et ce projet adhère au [Semantic Versioning](https://semver.org/lang/fr/).
 
 ### Sécurité
 - 🔒 Les requêtes vers GoodHome ne suivent plus les redirections HTTP : le jeton et les identifiants ne peuvent plus être renvoyés vers un autre serveur
+- 🔒 Le service `goodhome.identify_device` n'envoie au cloud que l'identifiant d'un radiateur connu (avant, une valeur arbitraire finissait dans l'URL de la requête)
+- 🔒 Les diagnostics masquent l'identifiant du compte dans le message de la dernière erreur
 
 ### Corrigé
 - 🐛 Le réglage de température du thermostat (climate) plantait : `set_temperature` était défini deux fois dans le client API
@@ -28,6 +30,10 @@ et ce projet adhère au [Semantic Versioning](https://semver.org/lang/fr/).
 - 🐛 Un échec de commande lève une erreur visible dans l'interface au lieu d'être seulement journalisé
 - 🐛 Quand le cloud GoodHome est injoignable, les entités passent indisponibles au lieu d'afficher des valeurs périmées
 - 🐛 Le flux d'options ne s'ouvrait plus depuis HA 2025.12
+- 🐛 Le service `goodhome.identify_device` n'existait qu'avec la configuration YAML ; il est disponible avec la configuration par l'interface et signale les erreurs
+- 🐛 Le capteur « apprentissage en amélioration » n'avait pas de nom propre (il s'appelait comme le radiateur) ; noms traduits pour les capteurs binaires
+- 🐛 Consommation électrique « inconnue » au lieu de 0 W quand la puissance du radiateur n'est pas connue (renseignez-la dans les options)
+- 🐛 Le capteur « Problème » ne s'allume plus quand le cloud renvoie un code de défaut vide
 - 🐛 La valeur optimiste d'un `number` non confirmé restait affichée indéfiniment
 - 🐛 Plantage des attributs du climate quand `targetTemp` est vide
 - 🐛 Le mode 30 (éco auto après absence) est affiché comme preset `eco` au lieu de `manual`

@@ -85,11 +85,28 @@
       },
       "device_info": {
         "name": "Device information"
+      },
+      "self_learning_days": {
+        "name": "Auto-Learning Days",
+        "state_attributes": {
+          "description": {
+            "name": "Learning period: 14 days"
+          }
+        }
       }
     },
     "binary_sensor": {
       "heating": {
         "name": "Heating"
+      },
+      "connectivity": {
+        "name": "Connectivity"
+      },
+      "self_learning_improve": {
+        "name": "Self-learning improving"
+      },
+      "problem": {
+        "name": "Problem"
       }
     },
     "switch": {

@@ -59,6 +59,11 @@ async def async_get_config_entry_diagnostics(
 
     coordinator = runtime["coordinator"]
     api = runtime["api"]
+
+    last_exception = repr(coordinator.last_exception) if coordinator.last_exception else None
+    if last_exception and api.user_id:
+        # Les URL d'erreur contiennent l'identifiant du compte
+        last_exception = last_exception.replace(str(api.user_id), "**REDACTED**")
     diagnostics.update(
         {
             "loaded": True,
@@ -67,9 +72,7 @@ async def async_get_config_entry_diagnostics(
                 "update_interval_seconds": coordinator.update_interval.total_seconds()
                 if coordinator.update_interval
                 else None,
-                "last_exception": repr(coordinator.last_exception)
-                if coordinator.last_exception
-                else None,
+                "last_exception": last_exception,
             },
             # État de la session, sans le contenu des jetons
             "api": {

@@ -97,6 +97,15 @@
     "binary_sensor": {
       "heating": {
         "name": "Heating"
+      },
+      "connectivity": {
+        "name": "Connectivity"
+      },
+      "self_learning_improve": {
+        "name": "Self-learning improving"
+      },
+      "problem": {
+        "name": "Problem"
       }
     },
     "switch": {
