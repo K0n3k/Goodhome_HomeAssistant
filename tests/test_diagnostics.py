@@ -46,7 +46,7 @@ async def test_diagnostics_hide_account_id_in_last_error(
     mock_api.get_devices.side_effect = GoodHomeConnectionError(
         "GET https://shkf02.goodhome.com/v1/users/user-1/devices failed (HTTP 500)"
     )
-    await hass.data["goodhome"][config_entry.entry_id]["coordinator"].async_refresh()
+    await config_entry.runtime_data.coordinator.async_refresh()
 
     diagnostics = await async_get_config_entry_diagnostics(hass, config_entry)
     assert "HTTP 500" in diagnostics["coordinator"]["last_exception"]

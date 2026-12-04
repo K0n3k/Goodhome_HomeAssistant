@@ -14,14 +14,14 @@ from homeassistant.components.climate import (
 from homeassistant.const import ATTR_TEMPERATURE, UnitOfTemperature
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
-from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from .const import DEBOUNCE_DELAY, DOMAIN
-from .entity import GoodHomeConfirmMixin, GoodHomeDeviceMixin, as_bool, async_add_devices
+from .entity import GoodHomeConfirmMixin, GoodHomeEntity, as_bool, async_add_devices
 
 _LOGGER = logging.getLogger(__name__)
 
 PRESET_MANUAL = "manual"
+PRESET_MODES = [PRESET_COMFORT, PRESET_ECO, PRESET_MANUAL, PRESET_AWAY]
 
 # Modes du planning (utilisés quand le cloud n'envoie pas noprog)
 SCHEDULE_TARGET_MODES = (30, 60, 61)
@@ -38,42 +38,42 @@ def _entities(coordinator, api, device):
     return [GoodHomeClimate(coordinator, api, device)]
 
 
-async def async_setup_platform(hass, config, async_add_entities, discovery_info=None):
-    """Set up the platform (YAML config)."""
-    coordinator = hass.data[DOMAIN]["coordinator"]
-    api = hass.data[DOMAIN]["api"]
-    async_add_entities(
-        [entity for device in coordinator.data for entity in _entities(coordinator, api, device)]
-    )
-
-
 async def async_setup_entry(hass, entry, async_add_entities):
     """Set up the platform (config entry); radiators added later appear on their own."""
-    runtime = hass.data[DOMAIN][entry.entry_id]
-    coordinator, api = runtime["coordinator"], runtime["api"]
+    coordinator, api = entry.runtime_data.coordinator, entry.runtime_data.api
     async_add_devices(
         entry, coordinator, async_add_entities, lambda device: _entities(coordinator, api, device)
     )
 
 
-class GoodHomeClimate(GoodHomeDeviceMixin, GoodHomeConfirmMixin, CoordinatorEntity, ClimateEntity):
+class GoodHomeClimate(GoodHomeConfirmMixin, GoodHomeEntity, ClimateEntity):
     """Representation of a GoodHome Climate device."""
+
+    _attr_translation_key = "thermostat"
+    # Gardés dans l'état (templates) mais pas dans l'historique : la base
+    # enregistrait ces valeurs, déjà présentes ailleurs, à chaque actualisation.
+    _unrecorded_attributes = frozenset({
+        "humidity", "window_open", "occupancy", "duty_cycle", "eco_temperature",
+        "comfort_temperature", "antifreeze_temperature", "override_temperature",
+        "override_time", "self_learning", "self_learning_improve", "self_learning_days",
+        "firmware_version", "hardware_version", "code_name", "room_name",
+        "window_timeout", "fault_system", "temperature_range", "temperature_color",
+    })
     
     _attr_temperature_unit = UnitOfTemperature.CELSIUS
     _attr_supported_features = (
         ClimateEntityFeature.TARGET_TEMPERATURE | ClimateEntityFeature.PRESET_MODE
     )
     _attr_hvac_modes = [HVACMode.AUTO, HVACMode.HEAT, HVACMode.OFF]
-    _attr_preset_modes = [PRESET_COMFORT, PRESET_ECO, PRESET_MANUAL, PRESET_AWAY]
+    _attr_preset_modes = PRESET_MODES
     _attr_min_temp = 7
     _attr_max_temp = 30
     _attr_target_temperature_step = 0.5
     
     def __init__(self, coordinator, api, device):
         """Initialize the climate device."""
-        super().__init__(coordinator)
+        super().__init__(coordinator, device)
         self._api = api
-        self._device_id = device["id"]
         self._attr_name = device["name"]
         self._attr_unique_id = f"goodhome_climate_{device['id']}"
         self._debounce_task = None
@@ -81,23 +81,7 @@ class GoodHomeClimate(GoodHomeDeviceMixin, GoodHomeConfirmMixin, CoordinatorEnti
         self._pending_hvac_mode = None
         self._pending_preset_mode = None
         
-    @property
-    def available(self):
-        """Return True if entity is available."""
-        # Dernière interrogation du cloud échouée : ne pas afficher des valeurs périmées
-        if not super().available:
-            return False
-        device = self._get_device()
-        if device:
-            return device.get("connected", False)
-        return False
     
-    def _get_device(self):
-        """Get device from coordinator data."""
-        for device in self.coordinator.data:
-            if device["id"] == self._device_id:
-                return device
-        return None
     
     @property
     def current_temperature(self):
@@ -276,9 +260,7 @@ class GoodHomeClimate(GoodHomeDeviceMixin, GoodHomeConfirmMixin, CoordinatorEnti
         await asyncio.sleep(DEBOUNCE_DELAY)
         _LOGGER.debug("Setting temperature to %s after debounce", temperature)
 
-        success = await self.hass.async_add_executor_job(
-            self._api.set_temperature, self._device_id, temperature
-        )
+        success = await self._api.set_temperature(self._device_id, temperature)
         if not success:
             # Le service a déjà rendu la main : on ne peut que journaliser
             _LOGGER.error("GoodHome did not accept temperature %s for %s", temperature, self.entity_id)
@@ -299,7 +281,7 @@ class GoodHomeClimate(GoodHomeDeviceMixin, GoodHomeConfirmMixin, CoordinatorEnti
 
     async def _async_send(self, send, check, description: str) -> None:
         """Send a command and confirm it in the background."""
-        success = await self.hass.async_add_executor_job(send)
+        success = await send()
         if not success:
             self._set_pending()
             self.async_write_ha_state()

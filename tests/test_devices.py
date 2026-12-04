@@ -23,7 +23,7 @@ def entities_of(hass: HomeAssistant, device_id: str) -> list[er.RegistryEntry]:
 
 
 async def refresh(hass: HomeAssistant, entry: MockConfigEntry) -> None:
-    await hass.data[DOMAIN][entry.entry_id]["coordinator"].async_refresh()
+    await entry.runtime_data.coordinator.async_refresh()
     await hass.async_block_till_done()
 
 

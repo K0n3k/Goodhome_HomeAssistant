@@ -28,6 +28,7 @@ from .const import (
 )
 from .entity import model_power_watts
 from .goodhome_api import GoodHomeAPI, GoodHomeAuthError, GoodHomeConnectionError
+from .models import async_get_goodhome_session
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -44,9 +45,9 @@ class GoodHomeConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
     async def _async_validate_login(self, email: str, password: str) -> str | None:
         """Try to log in. Return an error key for the form, or None on success."""
-        api = GoodHomeAPI(None, None, email, password)
+        session = async_get_goodhome_session(self.hass)
         try:
-            await self.hass.async_add_executor_job(api.login)
+            await GoodHomeAPI(session, None, None, email, password).login()
         except GoodHomeAuthError:
             return "invalid_auth"
         except GoodHomeConnectionError:
@@ -61,11 +62,16 @@ class GoodHomeConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         errors = {}
 
         if user_input is not None:
-            email = user_input[CONF_EMAIL]
+            email = user_input[CONF_EMAIL].strip()
             password = user_input[CONF_PASSWORD]
 
-            await self.async_set_unique_id(email)
+            # Un email ne dépend pas de la casse : Me@x.com et me@x.com sont le même compte.
+            # Les entrées créées avant gardent leur unique_id d'origine, d'où la boucle.
+            await self.async_set_unique_id(email.lower())
             self._abort_if_unique_id_configured()
+            for entry in self._async_current_entries(include_ignore=False):
+                if str(entry.data.get(CONF_EMAIL, "")).strip().lower() == email.lower():
+                    return self.async_abort(reason="already_configured")
 
             # Tester la connexion
             if error := await self._async_validate_login(email, password):
@@ -89,6 +95,22 @@ class GoodHomeConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             step_id="user",
             data_schema=data_schema,
             errors=errors,
+        )
+
+    async def async_step_import(self, import_data: dict):
+        """Import the account from configuration.yaml (YAML setup is retired)."""
+        email = import_data[CONF_EMAIL].strip()
+        await self.async_set_unique_id(email.lower())
+        self._abort_if_unique_id_configured()
+        for entry in self._async_current_entries(include_ignore=False):
+            if str(entry.data.get(CONF_EMAIL, "")).strip().lower() == email.lower():
+                return self.async_abort(reason="already_configured")
+
+        if error := await self._async_validate_login(email, import_data[CONF_PASSWORD]):
+            return self.async_abort(reason=error)
+        return self.async_create_entry(
+            title=f"GoodHome ({email})",
+            data={CONF_EMAIL: email, CONF_PASSWORD: import_data[CONF_PASSWORD]},
         )
 
     async def async_step_reauth(self, entry_data: Mapping[str, Any]):
@@ -171,8 +193,8 @@ class GoodHomeOptionsFlow(config_entries.OptionsFlow):
 
     async def async_step_device_power(self, user_input=None):
         """Rated power of one radiator, for the power consumption sensor."""
-        runtime = self.hass.data.get(DOMAIN, {}).get(self._entry.entry_id)
-        devices = (runtime["coordinator"].data or []) if runtime else []
+        loaded = self._entry.state is config_entries.ConfigEntryState.LOADED
+        devices = (self._entry.runtime_data.coordinator.data or []) if loaded else []
         if not devices:
             return self.async_abort(reason="no_devices")
 

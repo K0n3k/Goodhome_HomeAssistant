@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import copy
 from collections.abc import Generator
-from unittest.mock import MagicMock, patch
+from unittest.mock import AsyncMock, patch
 
 import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry
@@ -61,12 +61,12 @@ class FakeGoodHomeAPI:
         self.token_expiry = None
         self.sid = "sid-1"
         self.devices = copy.deepcopy(DEVICES)
-        self.login = MagicMock(return_value=True)
-        self.get_devices = MagicMock(side_effect=lambda: copy.deepcopy(self.devices))
+        self.login = AsyncMock(return_value=True)
+        self.get_devices = AsyncMock(side_effect=lambda: copy.deepcopy(self.devices))
         for name in (
             "set_temperature", "set_mode", "set_parameter", "set_parameters", "set_setpoint", "identify_device"
         ):
-            setattr(self, name, MagicMock(return_value=True))
+            setattr(self, name, AsyncMock(return_value=True))
 
 
 @pytest.fixture(autouse=True)

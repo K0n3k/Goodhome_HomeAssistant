@@ -11,7 +11,7 @@ from homeassistant.core import callback
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.entity import Entity
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
-from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
+from homeassistant.helpers.update_coordinator import CoordinatorEntity, DataUpdateCoordinator
 
 from .const import DOMAIN, POLLING_INTERVAL, POLLING_MAX_ATTEMPTS
 
@@ -110,18 +110,33 @@ def goodhome_device_info(device_id: str, name: str, state: dict | None) -> Devic
     )
 
 
-class GoodHomeDeviceMixin:
-    """device_info for entities that keep ``_device_id`` and a coordinator."""
+class GoodHomeEntity(CoordinatorEntity):
+    """Base of every GoodHome entity: one radiator, read from the coordinator."""
 
-    _device_id: str
+    def __init__(self, coordinator: DataUpdateCoordinator, device: dict) -> None:
+        super().__init__(coordinator)
+        self._device_id: str = device["id"]
+        self._device_name: str = device["name"]
+
+    def _get_device(self) -> dict | None:
+        """This radiator in the last poll, or None if it is gone."""
+        return next(
+            (d for d in self.coordinator.data or [] if d["id"] == self._device_id), None
+        )
+
+    @property
+    def available(self) -> bool:
+        """Unavailable when the cloud can't be polled or the radiator is offline."""
+        if not super().available:
+            return False
+        device = self._get_device()
+        return bool(device and device.get("connected", False))
 
     @property
     def device_info(self) -> DeviceInfo:
-        device = next(
-            (d for d in self.coordinator.data or [] if d["id"] == self._device_id), {}
-        )
+        device = self._get_device() or {}
         return goodhome_device_info(
-            self._device_id, device.get("name") or self._device_id, device.get("state")
+            self._device_id, device.get("name") or self._device_name, device.get("state")
         )
 
 

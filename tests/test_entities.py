@@ -75,14 +75,14 @@ async def test_climate_eco_after_absence_is_eco_preset(
 ) -> None:
     climate = entity_id(hass, "climate", "goodhome_climate_d1")
     loaded.devices[0]["state"]["targetMode"] = 30
-    await hass.data[DOMAIN][next(iter(hass.data[DOMAIN]))]["coordinator"].async_refresh()
+    await hass.config_entries.async_entries(DOMAIN)[0].runtime_data.coordinator.async_refresh()
     state = hass.states.get(climate)
     assert state.attributes["preset_mode"] == "eco"
     assert state.attributes["eco_reason"] == "absence"
 
 
 async def refresh(hass: HomeAssistant) -> None:
-    await hass.data[DOMAIN][next(iter(hass.data[DOMAIN]))]["coordinator"].async_refresh()
+    await hass.config_entries.async_entries(DOMAIN)[0].runtime_data.coordinator.async_refresh()
 
 
 async def test_climate_auto_returns_to_the_schedule(hass: HomeAssistant, loaded: FakeGoodHomeAPI) -> None:
@@ -194,7 +194,7 @@ async def test_select_rejects_old_french_labels(hass: HomeAssistant, loaded: Fak
 async def test_select_unknown_mode_is_unknown(hass: HomeAssistant, loaded: FakeGoodHomeAPI) -> None:
     select = entity_id(hass, "select", "goodhome_target_mode_d1")
     loaded.devices[0]["state"]["targetMode"] = 99
-    await hass.data[DOMAIN][next(iter(hass.data[DOMAIN]))]["coordinator"].async_refresh()
+    await hass.config_entries.async_entries(DOMAIN)[0].runtime_data.coordinator.async_refresh()
     assert hass.states.get(select).state == "unknown"
 
 
@@ -248,8 +248,74 @@ async def test_power_unknown_without_model_or_override(
 async def test_problem_sensor_ignores_null_fault(hass: HomeAssistant, loaded: FakeGoodHomeAPI) -> None:
     problem = entity_id(hass, "binary_sensor", "goodhome_d1_problem")
     loaded.devices[0]["state"]["faultSystem"] = None
-    await hass.data[DOMAIN][next(iter(hass.data[DOMAIN]))]["coordinator"].async_refresh()
+    await hass.config_entries.async_entries(DOMAIN)[0].runtime_data.coordinator.async_refresh()
     assert hass.states.get(problem).state == "off"
     loaded.devices[0]["state"]["faultSystem"] = 4
-    await hass.data[DOMAIN][next(iter(hass.data[DOMAIN]))]["coordinator"].async_refresh()
+    await hass.config_entries.async_entries(DOMAIN)[0].runtime_data.coordinator.async_refresh()
     assert hass.states.get(problem).state == "on"
+
+
+# ---------------------------------------------------------------- recorder and device page
+
+# Seuls attributs encore enregistrés dans l'historique (introuvables ailleurs)
+RECORDED = {"eco_reason", "target_mode_value", "fault_code"}
+
+
+async def test_extra_attributes_stay_out_of_the_history(hass: HomeAssistant, loaded: FakeGoodHomeAPI) -> None:
+    registry = er.async_get(hass)
+    checked = 0
+    for entry in registry.entities.values():
+        if entry.platform != DOMAIN or entry.disabled:
+            continue
+        entity = hass.data[entry.domain].get_entity(entry.entity_id)
+        extra = set(entity.extra_state_attributes or {})
+        assert extra - entity._unrecorded_attributes <= RECORDED, entry.entity_id
+        checked += 1
+    assert checked > 20
+
+
+async def test_entity_categories(hass: HomeAssistant, loaded: FakeGoodHomeAPI) -> None:
+    registry = er.async_get(hass)
+
+    def category(platform, unique_id):
+        return registry.async_get(entity_id(hass, platform, unique_id)).entity_category
+
+    assert category("switch", "goodhome_d1_window") == "config"
+    assert category("number", "goodhome_d1_ecoTemp") == "config"
+    assert category("binary_sensor", "goodhome_d1_problem") == "diagnostic"
+    assert category("sensor", "goodhome_d1_self_learning_days") == "diagnostic"
+    assert category("climate", "goodhome_climate_d1") is None
+    assert category("select", "goodhome_target_mode_d1") is None
+
+
+async def test_setpoint_sensors_duplicate_numbers_and_start_disabled(
+    hass: HomeAssistant, loaded: FakeGoodHomeAPI
+) -> None:
+    entry = er.async_get(hass).async_get(entity_id(hass, "sensor", "goodhome_d1_eco_temp"))
+    assert entry.disabled_by is er.RegistryEntryDisabler.INTEGRATION
+
+
+@pytest.mark.parametrize("path", ["strings.json", "translations/en.json", "translations/fr.json"])
+def test_every_preset_is_translated(path) -> None:
+    from custom_components.goodhome.climate import PRESET_MODES
+
+    strings = json.loads((COMPONENT / path).read_text(encoding="utf-8"))
+    presets = strings["entity"]["climate"]["thermostat"]["state_attributes"]["preset_mode"]["state"]
+    assert set(presets) == set(PRESET_MODES)
+
+
+async def test_offline_radiator_makes_its_entities_unavailable(
+    hass: HomeAssistant, loaded: FakeGoodHomeAPI
+) -> None:
+    """The select used to stay available when its radiator went offline."""
+    loaded.devices[0]["connected"] = False
+    await refresh(hass)
+    registry = er.async_get(hass)
+    for entry in registry.entities.values():
+        if entry.platform != DOMAIN or entry.disabled or "_d1" not in entry.unique_id:
+            continue
+        state = hass.states.get(entry.entity_id).state
+        if entry.unique_id == "goodhome_d1_connectivity":
+            assert state == "off"  # reste disponible pour montrer la déconnexion
+        else:
+            assert state == "unavailable", entry.entity_id

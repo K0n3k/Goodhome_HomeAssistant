@@ -5,11 +5,10 @@ import time
 from typing import Any
 
 from homeassistant.components.diagnostics import async_redact_data
-from homeassistant.config_entries import ConfigEntry
+from homeassistant.config_entries import ConfigEntry, ConfigEntryState
 from homeassistant.const import CONF_EMAIL, CONF_PASSWORD
 from homeassistant.core import HomeAssistant
 
-DOMAIN = "goodhome"
 
 # Retirés du fichier : identifiants, jetons, et ce qui localise le logement.
 # Le titre de l'entrée et son unique_id contiennent l'email.
@@ -52,13 +51,12 @@ async def async_get_config_entry_diagnostics(
         ),
     }
 
-    runtime = hass.data.get(DOMAIN, {}).get(entry.entry_id)
-    if runtime is None:
+    if entry.state is not ConfigEntryState.LOADED:
         diagnostics["loaded"] = False
         return diagnostics
 
-    coordinator = runtime["coordinator"]
-    api = runtime["api"]
+    coordinator = entry.runtime_data.coordinator
+    api = entry.runtime_data.api
 
     last_exception = repr(coordinator.last_exception) if coordinator.last_exception else None
     if last_exception and api.user_id:

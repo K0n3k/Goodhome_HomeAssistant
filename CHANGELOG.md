@@ -9,6 +9,8 @@ et ce projet adhère au [Semantic Versioning](https://semver.org/lang/fr/).
 
 ### ⚠️ Changement incompatible
 - Les options de `select.xxx_target_mode` sont désormais des identifiants stables (`forced_comfort`, `auto_eco`…) au lieu des libellés français. L'interface les affiche traduits (français ou anglais), mais les automations qui utilisent `Forcé Confort` & co doivent être mises à jour (voir le tableau du README)
+- La configuration YAML (`goodhome:` dans configuration.yaml) n'est plus utilisée : un compte email / mot de passe est importé automatiquement dans l'interface, et une notification de réparation demande de retirer la section. Une configuration par jeton (`user_id` / `token`) doit être refaite depuis l'interface
+- Home Assistant 2024.11 minimum (au lieu de 2024.1)
 
 ### Ajouté
 - ⚙️ Options : intervalle d'actualisation (30 s à 1 h) et puissance nominale par radiateur pour le capteur de consommation
@@ -17,6 +19,9 @@ et ce projet adhère au [Semantic Versioning](https://semver.org/lang/fr/).
 - 🏷️ La page de chaque radiateur affiche son modèle et ses versions firmware et matériel (mises à jour quand le firmware change)
 - 🗓️ Mode **Auto** sur le thermostat : le radiateur reprend son planning (comme dans ESPHome_GoodHome, Heat et Off activent le mode manuel)
 - 🔥 Le thermostat affiche **Chauffe** / **Inactif** selon le taux de chauffe
+- 🗂️ Page de l'appareil rangée : switches et consignes dans « Configuration », capteurs de connexion, de défaut et d'apprentissage dans « Diagnostic » ; les capteurs de consigne (doublons des `number`) sont désactivés par défaut sur les nouvelles installations
+- 💾 Base de données allégée : les attributs supplémentaires ne sont plus enregistrés dans l'historique (toujours disponibles dans les templates)
+- 🌐 Le preset « Manuel » du thermostat est traduit
 - ➕ Un radiateur ajouté dans l'application GoodHome apparaît sans recharger l'intégration ; un radiateur retiré du compte peut être supprimé depuis sa page
 - 🔐 Reconnexion après un changement de mot de passe GoodHome : Home Assistant demande le nouveau mot de passe au lieu d'obliger à supprimer et réajouter l'intégration (entités et réglages conservés)
 
@@ -37,6 +42,8 @@ et ce projet adhère au [Semantic Versioning](https://semver.org/lang/fr/).
 - 🐛 Le service `goodhome.identify_device` n'existait qu'avec la configuration YAML ; il est disponible avec la configuration par l'interface et signale les erreurs
 - 🐛 Le capteur « apprentissage en amélioration » n'avait pas de nom propre (il s'appelait comme le radiateur) ; noms traduits pour les capteurs binaires
 - 🐛 Consommation électrique « inconnue » au lieu de 0 W quand la puissance du radiateur n'est pas connue (renseignez-la dans les options)
+- 🐛 Le même compte pouvait être ajouté deux fois avec une casse d'email différente (`Me@x.com` / `me@x.com`)
+- 🐛 Le sélecteur de mode restait disponible quand son radiateur était hors ligne
 - 🐛 Le mode 0 (« par défaut ») n'est plus affiché comme Off : le thermostat montre Auto ou Heat selon le mode manuel
 - 🐛 Le capteur « Problème » ne s'allume plus quand le cloud renvoie un code de défaut vide
 - 🐛 La valeur optimiste d'un `number` non confirmé restait affichée indéfiniment
@@ -44,6 +51,12 @@ et ce projet adhère au [Semantic Versioning](https://semver.org/lang/fr/).
 - 🐛 Le mode 30 (éco auto après absence) est affiché comme preset `eco` au lieu de `manual`
 - 🐛 Plateforme select en configuration YAML (KeyError)
 - 🔧 `hacs.json` : suppression de la clé obsolète `domains`, ajout de la version minimale de HA
+
+### Technique
+- Client API asynchrone (aiohttp, session partagée sans cookies, comme le client d'origine) au lieu de `requests` dans un thread : plus de thread bloqué par appel
+- Le coordinateur reçoit son entrée explicitement, comme l'exige HA 2026.8
+- Données d'exécution dans `entry.runtime_data` au lieu de `hass.data`
+- Une seule classe de base pour toutes les entités et un seul chemin d'installation
 
 ## [1.0.0] - 2025-11-11
 

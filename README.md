@@ -2,7 +2,7 @@
 
 [![hacs_badge](https://img.shields.io/badge/HACS-Custom-41BDF5.svg)](https://github.com/hacs/integration)
 ![Version](https://img.shields.io/badge/version-2.0.0-blue.svg)
-![Home Assistant](https://img.shields.io/badge/Home%20Assistant-2024.1+-brightgreen.svg)
+![Home Assistant](https://img.shields.io/badge/Home%20Assistant-2024.11+-brightgreen.svg)
 
 Intégration Home Assistant complète pour les radiateurs connectés **GoodHome** (marque Kingfisher - Castorama/Brico Dépôt).
 
@@ -53,7 +53,9 @@ Intégration Home Assistant complète pour les radiateurs connectés **GoodHome*
 4. Entrez vos identifiants GoodHome (email et mot de passe)
 5. Vos thermostats apparaîtront automatiquement !
 
-### Via YAML (optionnel)
+### Ancienne configuration YAML
+
+La configuration par `configuration.yaml` n'est plus utilisée. Si vous aviez :
 
 ```yaml
 goodhome:
@@ -61,11 +63,9 @@ goodhome:
   password: !secret goodhome_password
 ```
 
-Dans `secrets.yaml` :
-```yaml
-goodhome_email: "votre@email.com"
-goodhome_password: "votre_mot_de_passe"
-```
+le compte est importé automatiquement au démarrage dans **Paramètres** → **Appareils et services**, avec ses options, la reconnexion après changement de mot de passe et la détection des nouveaux radiateurs. Une notification dans **Paramètres** → **Réparations** vous invite ensuite à retirer la section `goodhome:` puis à redémarrer.
+
+Une configuration avec `user_id` et `token` ne peut pas être importée (pas de mot de passe) : ajoutez l'intégration depuis l'interface.
 
 ### Options
 
@@ -103,18 +103,20 @@ Un radiateur ajouté dans l'application GoodHome apparaît tout seul à l'actual
 - `sensor.xxx_humidity` - Humidité
 - `sensor.xxx_duty_cycle` - Cycle de chauffe (%)
 - `sensor.xxx_power_consumption` - Consommation électrique calculée (W)
-- `sensor.xxx_comfort_temp` - Température confort
-- `sensor.xxx_eco_temp` - Température éco
-- `sensor.xxx_antifreeze_temp` - Température hors-gel
-- `sensor.xxx_self_learning_days` - Jours d'apprentissage (0-14)
+- `sensor.xxx_comfort_temp` - Température confort ¹
+- `sensor.xxx_eco_temp` - Température éco ¹
+- `sensor.xxx_antifreeze_temp` - Température hors-gel ¹
+- `sensor.xxx_self_learning_days` - Jours d'apprentissage (0-14, diagnostic)
 - `sensor.xxx_device_info` - Informations appareil (diagnostic)
 
-### Binary Sensors
+¹ Doublons en lecture seule des entités `number` : désactivés par défaut sur les nouvelles installations (activables dans les paramètres de l'entité).
+
+### Binary Sensors (diagnostic)
 - `binary_sensor.xxx_connectivity` - État de connexion
 - `binary_sensor.xxx_self_learning_improve` - Amélioration auto-apprentissage
 - `binary_sensor.xxx_problem` - Détection de problème
 
-### Switches
+### Switches (configuration)
 - `switch.xxx_open_window_detection` - Détection fenêtre ouverte
 - `switch.xxx_presence_sensor` - Détecteur de présence
 - `switch.xxx_self_learning` - Mode auto-apprentissage
@@ -123,10 +125,12 @@ Un radiateur ajouté dans l'application GoodHome apparaît tout seul à l'actual
 ### Select
 - `select.xxx_target_mode` - Sélection du mode de fonctionnement (13 modes, voir ci-dessous)
 
-### Number
+### Number (configuration)
 - `number.xxx_comfort_temperature` - Température confort (7-30°C, pas de 0.5°C)
 - `number.xxx_eco_temperature` - Température éco (7-30°C, pas de 0.5°C)
 - `number.xxx_antifreeze_temperature` - Température hors-gel (7-30°C, pas de 0.5°C)
+
+Les attributs supplémentaires des entités restent disponibles dans les templates mais ne sont plus enregistrés dans l'historique (ils l'étaient à chaque actualisation, souvent en double), sauf `eco_reason`, `target_mode_value` et `fault_code`.
 
 ## 🎯 Modes targetMode
 

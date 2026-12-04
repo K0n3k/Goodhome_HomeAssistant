@@ -8,11 +8,10 @@ from homeassistant.components.sensor import (
 )
 from homeassistant.const import PERCENTAGE, UnitOfTemperature
 from homeassistant.core import HomeAssistant
-from homeassistant.helpers.update_coordinator import CoordinatorEntity
 from homeassistant.helpers.entity import EntityCategory
 
 from .const import CONF_POWER_OVERRIDES, DOMAIN
-from .entity import GoodHomeDeviceMixin, async_add_devices, rated_power_watts
+from .entity import GoodHomeEntity, async_add_devices, rated_power_watts
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -34,30 +33,25 @@ SENSORS = [
     ("power_consumption", "power_consumption", "W", SensorDeviceClass.POWER, _M, None),
     ("device_info", "device_info", None, None, None, EntityCategory.DIAGNOSTIC),
     # Période d'auto-apprentissage de 14 jours
-    ("self_learning_days", "self_learning_days", "d", None, None, None),
+    ("self_learning_days", "self_learning_days", "d", None, None, EntityCategory.DIAGNOSTIC),
 ]
+
+# Doublons des entités number (réglables) : désactivés sur les nouvelles installations
+DISABLED_BY_DEFAULT = {"comfort_temp", "eco_temp", "antifreeze_temp"}
 
 
 def _entities(coordinator, api, device, power_overrides=None):
     entities = [GoodHomeSensor(coordinator, device, *spec) for spec in SENSORS]
     for entity in entities:
         entity._power_override = (power_overrides or {}).get(device["id"])
+        if entity._sensor_type in DISABLED_BY_DEFAULT:
+            entity._attr_entity_registry_enabled_default = False
     return entities
-
-
-async def async_setup_platform(hass, config, async_add_entities, discovery_info=None):
-    """Set up the platform (YAML config)."""
-    coordinator = hass.data[DOMAIN]["coordinator"]
-    api = hass.data[DOMAIN]["api"]
-    async_add_entities(
-        [entity for device in coordinator.data for entity in _entities(coordinator, api, device)]
-    )
 
 
 async def async_setup_entry(hass, entry, async_add_entities):
     """Set up the platform (config entry); radiators added later appear on their own."""
-    runtime = hass.data[DOMAIN][entry.entry_id]
-    coordinator, api = runtime["coordinator"], runtime["api"]
+    coordinator, api = entry.runtime_data.coordinator, entry.runtime_data.api
     power_overrides = entry.options.get(CONF_POWER_OVERRIDES)
     async_add_devices(
         entry,
@@ -67,11 +61,20 @@ async def async_setup_entry(hass, entry, async_add_entities):
     )
 
 
-class GoodHomeSensor(GoodHomeDeviceMixin, CoordinatorEntity, SensorEntity):
+class GoodHomeSensor(GoodHomeEntity, SensorEntity):
     """Representation of a GoodHome Sensor."""
 
     # Puissance nominale saisie dans les options (W), None = lue dans le modèle
     _power_override: int | None = None
+
+    # Gardés dans l'état (templates) mais pas dans l'historique : la base
+    # enregistrait ces valeurs, déjà présentes ailleurs, à chaque actualisation.
+    _unrecorded_attributes = frozenset({
+        "device_type", "power_watts", "power_source", "firmware_version", "hardware_version",
+        "code_name", "room_name", "fault_system", "window_timeout", "override_time",
+        "self_learning", "self_learning_improve", "self_learning_days", "connected",
+        "device_id", "antifreeze_temp", "override_temp",
+    })
     
     def __init__(
         self,
@@ -85,9 +88,7 @@ class GoodHomeSensor(GoodHomeDeviceMixin, CoordinatorEntity, SensorEntity):
         entity_category=None,
     ):
         """Initialize the sensor."""
-        super().__init__(coordinator)
-        self._device_id = device["id"]
-        self._device_name = device["name"]
+        super().__init__(coordinator, device)
         self._sensor_type = sensor_type
         self._attr_translation_key = translation_key
         self._attr_has_entity_name = True
@@ -97,23 +98,7 @@ class GoodHomeSensor(GoodHomeDeviceMixin, CoordinatorEntity, SensorEntity):
         self._attr_state_class = state_class
         self._attr_entity_category = entity_category
         
-    def _get_device(self):
-        """Get device from coordinator data."""
-        for device in self.coordinator.data:
-            if device["id"] == self._device_id:
-                return device
-        return None
     
-    @property
-    def available(self):
-        """Return True if entity is available."""
-        # Dernière interrogation du cloud échouée : ne pas afficher des valeurs périmées
-        if not super().available:
-            return False
-        device = self._get_device()
-        if device:
-            return device.get("connected", False)
-        return False
     
     @property
     def native_value(self):

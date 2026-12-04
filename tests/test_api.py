@@ -1,10 +1,11 @@
-"""Tests for the GoodHome cloud client, with a scripted HTTP session."""
+"""Tests for the GoodHome cloud client, with a scripted aiohttp session."""
 from __future__ import annotations
 
+import asyncio
 import json
 
+import aiohttp
 import pytest
-import requests
 
 from custom_components.goodhome.goodhome_api import (
     REQUEST_TIMEOUT,
@@ -15,19 +16,21 @@ from custom_components.goodhome.goodhome_api import (
 
 
 class Resp:
-    """Minimal requests.Response stand-in."""
+    """Minimal aiohttp response stand-in (used as an async context manager)."""
 
     def __init__(self, status, body=None, text=None, headers=None):
-        self.status_code = status
-        self._body = body
-        self.text = text if text is not None else json.dumps(body or {})
+        self.status = status
+        self._text = text if text is not None else ("" if body is None else json.dumps(body))
         self.headers = headers or {}
-        self.ok = 200 <= status < 400
 
-    def json(self):
-        if self._body is None:
-            raise ValueError("no JSON")
-        return self._body
+    async def text(self):
+        return self._text
+
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, *exc):
+        return False
 
 
 class ScriptedSession:
@@ -42,7 +45,7 @@ class ScriptedSession:
         for fragment, answers in self.script.items():
             if fragment in url:
                 answer = answers[0] if len(answers) == 1 else answers.pop(0)
-                if isinstance(answer, Exception):
+                if isinstance(answer, BaseException):
                     raise answer
                 return answer
         raise AssertionError(f"unexpected {method} {url}")
@@ -50,7 +53,7 @@ class ScriptedSession:
     def get(self, *args, **kwargs):
         raise AssertionError("request bypassed GoodHomeAPI._send")
 
-    post = get
+    post = patch = get
 
 
 SOCKET = Resp(200, text='96:0{"sid":"abc123","upgrades":[]}')
@@ -63,42 +66,48 @@ DEVICES = Resp(
 
 
 def make_api(script, *, logged_in=False) -> GoodHomeAPI:
-    api = GoodHomeAPI(None, None, "a@b.c", "pw")
-    api._session = ScriptedSession(script)
+    api = GoodHomeAPI(ScriptedSession(script), None, None, "a@b.c", "pw")
     if logged_in:
         api.user_id, api.token, api.refresh_token = "u1", "old-token", "r1"
     return api
 
 
-def test_login_stores_token() -> None:
+async def test_login_stores_token() -> None:
     api = make_api({"/v1/auth/login": [LOGIN]})
-    assert api.login()
+    assert await api.login()
     assert (api.token, api.user_id, api.refresh_token) == ("t1", "u1", "r1")
 
 
 @pytest.mark.parametrize("status", [400, 401, 403])
-def test_login_rejected(status) -> None:
+async def test_login_rejected(status) -> None:
     api = make_api({"/v1/auth/login": [Resp(status, {"error": "bad"})]})
     with pytest.raises(GoodHomeAuthError):
-        api.login()
+        await api.login()
 
 
-def test_login_unreachable() -> None:
-    api = make_api({"/v1/auth/login": [requests.ConnectionError("down")]})
+@pytest.mark.parametrize("error", [aiohttp.ClientConnectionError("down"), asyncio.TimeoutError()])
+async def test_login_unreachable(error) -> None:
+    api = make_api({"/v1/auth/login": [error]})
     with pytest.raises(GoodHomeConnectionError):
-        api.login()
+        await api.login()
 
 
-def test_get_devices_uses_etag_cache() -> None:
+async def test_login_without_a_token_in_the_answer() -> None:
+    api = make_api({"/v1/auth/login": [Resp(200, ["not", "a", "dict"])]})
+    with pytest.raises(GoodHomeAuthError):
+        await api.login()
+
+
+async def test_get_devices_uses_etag_cache() -> None:
     api = make_api({"/v1/auth/login": [LOGIN], "socket.io": [SOCKET], "/devices": [DEVICES, Resp(304)]})
-    api.login()
-    first = api.get_devices()
+    await api.login()
+    first = await api.get_devices()
     assert first[0]["id"] == "d1"
-    assert api.get_devices() == first
+    assert await api.get_devices() == first
     assert api._session.calls[-1][2]["headers"]["If-None-Match"] == "e1"
 
 
-def test_rejected_socket_handshake_renews_token() -> None:
+async def test_rejected_socket_handshake_renews_token() -> None:
     """An expired token is refused at the socket.io handshake: refresh and retry."""
     api = make_api(
         {
@@ -108,11 +117,11 @@ def test_rejected_socket_handshake_renews_token() -> None:
         },
         logged_in=True,
     )
-    assert api.get_devices()[0]["id"] == "d1"
+    assert (await api.get_devices())[0]["id"] == "d1"
     assert api.token == "t2"
 
 
-def test_failed_refresh_falls_back_to_login() -> None:
+async def test_failed_refresh_falls_back_to_login() -> None:
     api = make_api(
         {
             "/v1/auth/refresh": [Resp(500)],
@@ -122,59 +131,77 @@ def test_failed_refresh_falls_back_to_login() -> None:
         },
         logged_in=True,
     )
-    assert api.get_devices()[0]["id"] == "d1"
+    assert (await api.get_devices())[0]["id"] == "d1"
     assert api.token == "t1"
 
 
-def test_server_error_raises() -> None:
+async def test_handshake_without_session_id() -> None:
+    api = make_api({"socket.io": [Resp(200, text='96:0{"sid":"abc')]}, logged_in=True)
+    with pytest.raises(GoodHomeConnectionError):
+        await api.get_devices()
+
+
+async def test_server_error_raises() -> None:
     api = make_api({"socket.io": [SOCKET], "/devices": [Resp(502)]}, logged_in=True)
     with pytest.raises(GoodHomeConnectionError):
-        api.get_devices()
+        await api.get_devices()
 
 
-def test_command_payloads() -> None:
+async def test_command_payloads() -> None:
     api = make_api({"socket.io": [SOCKET], "/state": [Resp(200, {})]}, logged_in=True)
 
     def last_body():
         return api._session.calls[-1][2]["json"]
 
-    assert api.set_temperature("d1", 21.5)
+    assert await api.set_temperature("d1", 21.5)
     assert last_body() == {"parameters": {"overrideTemp": 21.5, "targetMode": 8}}
-    assert api.set_setpoint("d1", "ecoTemp", "17.04")
+    assert await api.set_setpoint("d1", "ecoTemp", "17.04")
     assert last_body() == {"parameters": {"ecoTemp": 17.0}}
-    assert api.set_parameter("d1", "window", True)
+    assert await api.set_parameter("d1", "window", True)
     assert last_body() == {"parameters": {"window": True}}
-    assert api.set_mode("d1", 9)
+    assert await api.set_mode("d1", 9)
     assert last_body() == {"parameters": {"targetMode": 9}}
-    assert api.identify_device("d1")
+    assert await api.identify_device("d1")
     assert last_body() == {"parameters": {"ping": 1}}
-    assert api.set_parameters("d1", {"noprog": False, "targetMode": 0})
+    assert await api.set_parameters("d1", {"noprog": False, "targetMode": 0})
     assert last_body() == {"parameters": {"noprog": False, "targetMode": 0}}
 
 
-def test_command_failure_returns_false() -> None:
+async def test_command_failure_returns_false() -> None:
     api = make_api({"socket.io": [SOCKET], "/state": [Resp(500)]}, logged_in=True)
-    assert api.set_mode("d1", 9) is False
+    assert await api.set_mode("d1", 9) is False
 
 
-def test_requests_never_follow_redirects() -> None:
+async def test_calls_are_serialized() -> None:
+    """Commands share the token and socket session: one call at a time."""
+    api = make_api({"socket.io": [SOCKET], "/state": [Resp(200, {})], "/devices": [DEVICES]}, logged_in=True)
+    results = await asyncio.gather(api.set_mode("d1", 1), api.get_devices(), api.set_mode("d1", 2))
+    assert results[0] is True and results[2] is True
+    # Chaque appel fait handshake + keep-alive + requête, sans entrelacement
+    methods = [(m, u.rsplit("/", 1)[-1]) for m, u, _ in api._session.calls]
+    assert len(methods) == 9
+    for i in range(0, 9, 3):
+        assert methods[i][1] == methods[i + 1][1] == ""  # socket.io-v2/
+
+
+async def test_requests_never_follow_redirects() -> None:
     api = make_api({"/v1/auth/login": [LOGIN], "socket.io": [SOCKET], "/devices": [DEVICES], "/state": [Resp(200, {})]})
-    api.login()
-    api.get_devices()
-    api.set_mode("d1", 1)
+    await api.login()
+    await api.get_devices()
+    await api.set_mode("d1", 1)
     assert api._session.calls
     for _, _, kwargs in api._session.calls:
         assert kwargs["allow_redirects"] is False
-        assert kwargs["timeout"] == REQUEST_TIMEOUT
+        assert kwargs["timeout"].total == REQUEST_TIMEOUT
 
 
 REDIRECT = Resp(302, headers={"Location": "https://elsewhere.example/"})
 
 
-def test_redirected_login_is_refused() -> None:
+async def test_redirected_login_is_refused() -> None:
     api = make_api({"/v1/auth/login": [REDIRECT]})
     with pytest.raises(GoodHomeConnectionError) as err:
-        api.login()
+        await api.login()
     assert "elsewhere" not in str(err.value)
     assert len(api._session.calls) == 1
 
@@ -188,12 +215,12 @@ def test_redirected_login_is_refused() -> None:
     ],
     ids=["handshake", "api-call", "keep-alive"],
 )
-def test_redirected_requests_are_refused(script) -> None:
+async def test_redirected_requests_are_refused(script) -> None:
     api = make_api(script, logged_in=True)
     with pytest.raises(GoodHomeConnectionError):
-        api.get_devices()
+        await api.get_devices()
 
 
-def test_redirected_command_reports_failure() -> None:
+async def test_redirected_command_reports_failure() -> None:
     api = make_api({"socket.io": [SOCKET], "/state": [Resp(302)]}, logged_in=True)
-    assert api.set_parameter("d1", "window", True) is False
+    assert await api.set_parameter("d1", "window", True) is False
