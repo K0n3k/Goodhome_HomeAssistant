@@ -8,12 +8,32 @@ import voluptuous as vol
 from homeassistant import config_entries
 from homeassistant.core import callback
 from homeassistant.const import CONF_EMAIL, CONF_PASSWORD
+from homeassistant.helpers.selector import (
+    NumberSelector,
+    NumberSelectorConfig,
+    NumberSelectorMode,
+    SelectOptionDict,
+    SelectSelector,
+    SelectSelectorConfig,
+    SelectSelectorMode,
+)
 
+from .const import (
+    CONF_POWER_OVERRIDES,
+    CONF_SCAN_INTERVAL,
+    DEFAULT_SCAN_INTERVAL,
+    MAX_POWER,
+    MAX_SCAN_INTERVAL,
+    MIN_SCAN_INTERVAL,
+)
+from .entity import model_power_watts
 from .goodhome_api import GoodHomeAPI, GoodHomeAuthError, GoodHomeConnectionError
 
 _LOGGER = logging.getLogger(__name__)
 
 DOMAIN = "goodhome"
+CONF_DEVICE = "device"
+CONF_POWER = "power"
 
 class GoodHomeConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     """Handle a config flow for GoodHome."""
@@ -107,23 +127,85 @@ class GoodHomeConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     @callback
     def async_get_options_flow(config_entry):
         """Get the options flow for this handler."""
-        # Ne pas passer config_entry : HA le fournit via self.config_entry,
-        # et l'assigner soi-même est refusé depuis HA 2025.12.
-        return GoodHomeOptionsFlow()
+        return GoodHomeOptionsFlow(config_entry)
 
 
 class GoodHomeOptionsFlow(config_entries.OptionsFlow):
-    """Handle options for GoodHome."""
+    """Options: poll interval and rated power per radiator."""
+
+    def __init__(self, config_entry):
+        """Initialize options flow."""
+        # Pas self.config_entry : HA le fournit lui-même et refuse qu'on
+        # l'assigne depuis 2025.12. Un autre nom marche sur toutes les versions.
+        self._entry = config_entry
+
+    def _save(self, **changes):
+        # async_create_entry remplace toutes les options : fusionner
+        return self.async_create_entry(title="", data={**self._entry.options, **changes})
 
     async def async_step_init(self, user_input=None):
-        """Manage the options."""
+        """Let the user pick what to configure."""
+        return self.async_show_menu(step_id="init", menu_options=["settings", "device_power"])
+
+    async def async_step_settings(self, user_input=None):
+        """Poll interval."""
         if user_input is not None:
-            return self.async_create_entry(title="", data=user_input)
+            return self._save(**user_input)
+
+        current = self._entry.options.get(CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL)
+        return self.async_show_form(
+            step_id="settings",
+            data_schema=vol.Schema({
+                vol.Required(CONF_SCAN_INTERVAL, default=current): vol.All(
+                    NumberSelector(NumberSelectorConfig(
+                        min=MIN_SCAN_INTERVAL,
+                        max=MAX_SCAN_INTERVAL,
+                        step=1,
+                        unit_of_measurement="s",
+                        mode=NumberSelectorMode.BOX,
+                    )),
+                    vol.Coerce(int),
+                ),
+            }),
+        )
+
+    async def async_step_device_power(self, user_input=None):
+        """Rated power of one radiator, for the power consumption sensor."""
+        runtime = self.hass.data.get(DOMAIN, {}).get(self._entry.entry_id)
+        devices = (runtime["coordinator"].data or []) if runtime else []
+        if not devices:
+            return self.async_abort(reason="no_devices")
+
+        overrides = dict(self._entry.options.get(CONF_POWER_OVERRIDES, {}))
+
+        if user_input is not None:
+            device_id = user_input[CONF_DEVICE]
+            power = int(user_input[CONF_POWER])
+            if power:
+                overrides[device_id] = power
+            else:
+                overrides.pop(device_id, None)  # 0 = revenir à la valeur du modèle
+            return self._save(**{CONF_POWER_OVERRIDES: overrides})
+
+        def label(device):
+            if device["id"] in overrides:
+                return f"{device['name']} — {overrides[device['id']]} W (manual)"
+            model = model_power_watts(device.get("state") or {})
+            return f"{device['name']} — {model} W (model)" if model else f"{device['name']} — unknown"
 
         return self.async_show_form(
-            step_id="init",
+            step_id="device_power",
             data_schema=vol.Schema({
-                # Ici tu peux ajouter des options configurables
-                # Par exemple: intervalle de mise à jour, etc.
+                vol.Required(CONF_DEVICE): SelectSelector(SelectSelectorConfig(
+                    options=[SelectOptionDict(value=d["id"], label=label(d)) for d in devices],
+                    mode=SelectSelectorMode.DROPDOWN,
+                )),
+                vol.Required(CONF_POWER, default=0): vol.All(
+                    NumberSelector(NumberSelectorConfig(
+                        min=0, max=MAX_POWER, step=1, unit_of_measurement="W",
+                        mode=NumberSelectorMode.BOX,
+                    )),
+                    vol.Coerce(int),
+                ),
             }),
         )

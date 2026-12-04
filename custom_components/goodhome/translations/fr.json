@@ -31,8 +31,29 @@
     "step": {
       "init": {
         "title": "Options GoodHome",
-        "description": "Configurer les options de l'intégration"
+        "menu_options": {
+          "settings": "Intervalle d'actualisation",
+          "device_power": "Puissance des radiateurs"
+        }
+      },
+      "settings": {
+        "title": "Intervalle d'actualisation",
+        "description": "Fréquence à laquelle Home Assistant interroge le cloud GoodHome.",
+        "data": {
+          "scan_interval": "Intervalle d'actualisation"
+        }
+      },
+      "device_power": {
+        "title": "Puissance des radiateurs",
+        "description": "Puissance nominale utilisée par le capteur de consommation. Mettez 0 pour utiliser la puissance lue dans le nom du modèle.",
+        "data": {
+          "device": "Radiateur",
+          "power": "Puissance nominale"
+        }
       }
+    },
+    "abort": {
+      "no_devices": "Aucun radiateur n'est encore chargé. Attendez la fin du chargement de l'intégration, puis réessayez."
     }
   },
   "entity": {

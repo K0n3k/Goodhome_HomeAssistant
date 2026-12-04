@@ -7,7 +7,13 @@ et ce projet adhère au [Semantic Versioning](https://semver.org/lang/fr/).
 
 ## [Non publié]
 
+### ⚠️ Changement incompatible
+- Les options de `select.xxx_target_mode` sont désormais des identifiants stables (`forced_comfort`, `auto_eco`…) au lieu des libellés français. L'interface les affiche traduits (français ou anglais), mais les automations qui utilisent `Forcé Confort` & co doivent être mises à jour (voir le tableau du README)
+
 ### Ajouté
+- ⚙️ Options : intervalle d'actualisation (30 s à 1 h) et puissance nominale par radiateur pour le capteur de consommation
+- 🌐 Les modes du select sont traduits selon la langue de Home Assistant
+- 🩺 Téléchargement des diagnostics, sans email, mot de passe ni jetons
 - 🔐 Reconnexion après un changement de mot de passe GoodHome : Home Assistant demande le nouveau mot de passe au lieu d'obliger à supprimer et réajouter l'intégration (entités et réglages conservés)
 
 ### Corrigé

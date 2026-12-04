@@ -11,6 +11,9 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 from homeassistant.helpers.entity import EntityCategory
 
+from .const import CONF_POWER_OVERRIDES
+from .entity import rated_power_watts
+
 _LOGGER = logging.getLogger(__name__)
 
 async def async_setup_platform(hass, config, async_add_entities, discovery_info=None):
@@ -277,10 +280,17 @@ async def async_setup_entry(hass, entry, async_add_entities):
             )
         )
     
+    power_overrides = entry.options.get(CONF_POWER_OVERRIDES, {})
+    for entity in entities:
+        entity._power_override = power_overrides.get(entity._device_id)
+
     async_add_entities(entities)
 
 class GoodHomeSensor(CoordinatorEntity, SensorEntity):
     """Representation of a GoodHome Sensor."""
+
+    # Puissance nominale saisie dans les options (W), None = lue dans le modèle
+    _power_override: int | None = None
     
     def __init__(
         self,
@@ -354,20 +364,9 @@ class GoodHomeSensor(CoordinatorEntity, SensorEntity):
             elif self._sensor_type == "power_consumption":
                 # Calculer la consommation : duty_cycle (%) * puissance nominale (W)
                 duty_cycle = state.get("dutyCycle", 0)
-                code_name = state.get("codeName", "")
-                
-                # Extraire la puissance du codeName (ex: "DLRIRFH1800" -> 1800W)
-                power_watts = None
-                if code_name:
-                    try:
-                        import re
-                        # Extract trailing numeric digits (e.g., 1800 from DLRIRFH1800)
-                        match = re.search(r'(\d+)$', code_name)
-                        if match:
-                            power_watts = int(match.group(1))
-                    except (ValueError, AttributeError):
-                        pass
-                
+                # Puissance saisie dans les options, sinon lue dans le modèle
+                power_watts = rated_power_watts(state, self._power_override)
+
                 # Si on a la puissance et le duty cycle, calculer la consommation
                 if power_watts is not None and duty_cycle is not None:
                     # duty_cycle est en %, donc diviser par 100
@@ -392,22 +391,11 @@ class GoodHomeSensor(CoordinatorEntity, SensorEntity):
             
             # Attributs spécifiques pour device_info sensor
             if self._sensor_type == "device_info":
-                # Extraire la puissance du codeName (ex: "DLRIRFH1800" -> 1800W)
                 code_name = state.get("codeName", "")
-                power_watts = None
-                if code_name:
-                    try:
-                        import re
-                        # Extract trailing numeric digits (e.g., 1800 from DLRIRFH1800)
-                        match = re.search(r'(\d+)$', code_name)
-                        if match:
-                            power_watts = int(match.group(1))
-                    except (ValueError, AttributeError):
-                        pass
-                
                 attrs = {
                     "device_type": device.get("type"),
-                    "power_watts": power_watts,
+                    "power_watts": rated_power_watts(state, self._power_override),
+                    "power_source": "options" if self._power_override else "model",
                     "firmware_version": state.get("fwVer"),
                     "hardware_version": state.get("HwVer"),
                     "code_name": code_name,

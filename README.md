@@ -67,6 +67,15 @@ goodhome_email: "votre@email.com"
 goodhome_password: "votre_mot_de_passe"
 ```
 
+### Options
+
+Dans **Paramètres** → **Appareils et services** → **GoodHome** → **Configurer** :
+
+- **Intervalle d'actualisation** : fréquence d'interrogation du cloud GoodHome, de 30 s à 1 h (60 s par défaut).
+- **Puissance des radiateurs** : puissance nominale d'un radiateur, utilisée par le capteur de consommation. Utile quand le nom du modèle n'indique pas la puissance. Mettez 0 pour revenir à la valeur du modèle.
+
+L'intégration se recharge automatiquement après un changement d'option.
+
 ## 📱 Entités créées
 
 Pour chaque thermostat GoodHome, les entités suivantes sont créées :
@@ -106,14 +115,7 @@ Pour chaque thermostat GoodHome, les entités suivantes sont créées :
 - `switch.xxx_manual_mode` - Mode manuel (noprog)
 
 ### Select
-- `select.xxx_target_mode` - Sélection du mode de fonctionnement
-  - Par défaut (provisoire)
-  - Manuel Confort / Éco / Hors-gel / Manuel
-  - Override
-  - Forcé Confort / Éco
-  - **Éco auto (absence)** - Nouveau mode 30
-  - Auto Confort / Éco
-  - Absence courte / longue
+- `select.xxx_target_mode` - Sélection du mode de fonctionnement (13 modes, voir ci-dessous)
 
 ### Number
 - `number.xxx_comfort_temperature` - Température confort (7-30°C, pas de 0.5°C)
@@ -122,23 +124,35 @@ Pour chaque thermostat GoodHome, les entités suivantes sont créées :
 
 ## 🎯 Modes targetMode
 
-L'entité `select.xxx_target_mode` permet de contrôler finement le comportement du radiateur avec les 13 modes disponibles :
+L'entité `select.xxx_target_mode` permet de contrôler finement le comportement du radiateur avec les 13 modes disponibles.
 
-| Mode | Valeur | Description |
-|------|--------|-------------|
-| Par défaut | 0 | Mode provisoire, retour au défaut |
-| Manuel Confort | 1 | Manuel à température confort |
-| Manuel Éco | 2 | Manuel à température éco |
-| Manuel Hors-gel | 3 | Manuel anti-gel (OFF) |
-| Absence longue | 5 | Absence longue durée (holidayTimeout) |
-| Override | 8 | Manuel avec température override |
-| Forcé Confort | 9 | Forcé confort avec retour auto |
-| Forcé Éco | 10 | Forcé éco avec retour auto |
-| Absence courte | 12 | Absence courte (overrideTime) |
-| **Éco auto (absence)** | **30** | **Éco automatique après 20+ min sans présence** |
-| Auto Confort | 60 | Mode auto période présence |
-| Auto Éco | 61 | Mode auto période absence |
-| Manuel | 70 | Mode manuel (mise à jour récente) |
+L'interface affiche le nom du mode dans la langue de Home Assistant. Dans les automations et scripts, utilisez la colonne **Option** (identique quelle que soit la langue) :
+
+```yaml
+action: select.select_option
+target:
+  entity_id: select.salon_target_mode
+data:
+  option: forced_comfort
+```
+
+| Mode | Option | Valeur | Description |
+|------|--------|--------|-------------|
+| Par défaut | `default` | 0 | Mode provisoire, retour au défaut |
+| Manuel Confort | `manual_comfort` | 1 | Manuel à température confort |
+| Manuel Éco | `manual_eco` | 2 | Manuel à température éco |
+| Manuel Hors-gel | `manual_frost` | 3 | Manuel anti-gel (OFF) |
+| Absence longue | `long_absence` | 5 | Absence longue durée (holidayTimeout) |
+| Override | `override` | 8 | Manuel avec température override |
+| Forcé Confort | `forced_comfort` | 9 | Forcé confort avec retour auto |
+| Forcé Éco | `forced_eco` | 10 | Forcé éco avec retour auto |
+| Absence courte | `short_absence` | 12 | Absence courte (overrideTime) |
+| **Éco auto (absence)** | `eco_auto_absence` | **30** | **Éco automatique après 20+ min sans présence** |
+| Auto Confort | `auto_comfort` | 60 | Mode auto période présence |
+| Auto Éco | `auto_eco` | 61 | Mode auto période absence |
+| Manuel | `manual` | 70 | Mode manuel (mise à jour récente) |
+
+⚠️ Jusqu'à la version 1.0.0, les options étaient les libellés français (`Forcé Confort`…). Les automations qui les utilisent doivent passer aux identifiants ci-dessus.
 
 ### 🆕 Mode 30 - Détection d'absence automatique
 
@@ -174,7 +188,7 @@ La consommation électrique est maintenant **calculée automatiquement** par le 
 
 Le calcul utilise :
 - Le **duty_cycle** (pourcentage de chauffe actif)
-- La **puissance nominale** extraite du modèle (ex: DLRIRFH1800 = 1800W)
+- La **puissance nominale** extraite du modèle (ex: DLRIRFH1800 = 1800W), ou celle saisie dans les [options](#options) si le modèle ne l'indique pas
 
 Formule : `Consommation (W) = (duty_cycle / 100) × puissance_nominale`
 
@@ -211,6 +225,9 @@ Inutile de supprimer l'intégration : Home Assistant affiche une notification **
 ### Les modifications ne sont pas prises en compte
 - L'intégration utilise un système optimiste avec polling de confirmation (40 secondes max)
 - Vérifiez la connectivité de vos radiateurs
+
+### Signaler un problème
+Joignez le fichier de diagnostics à votre ticket : **Paramètres** → **Appareils et services** → **GoodHome** → menu **⋮** → **Télécharger les diagnostics**. Email, mot de passe, jetons et identifiants réseau en sont retirés automatiquement ; relisez-le quand même avant de le partager.
 
 ## 📝 Logs
 

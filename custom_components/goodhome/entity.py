@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import re
 from collections.abc import Callable
 
 from .const import POLLING_INTERVAL, POLLING_MAX_ATTEMPTS
@@ -63,3 +64,14 @@ class GoodHomeConfirmMixin:
     async def async_will_remove_from_hass(self) -> None:
         self._async_cancel_confirmation()
         await super().async_will_remove_from_hass()
+
+
+def model_power_watts(state: dict) -> int | None:
+    """Rated power read from the model name (e.g. "DLRIRFH1800" -> 1800 W)."""
+    match = re.search(r"(\d+)$", state.get("codeName") or "")
+    return int(match.group(1)) if match else None
+
+
+def rated_power_watts(state: dict, override: int | None) -> int | None:
+    """Rated power set by the user in the options, else the model's."""
+    return override or model_power_watts(state)
