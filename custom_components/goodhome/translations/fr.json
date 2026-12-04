@@ -8,6 +8,13 @@
           "email": "Email",
           "password": "Mot de passe"
         }
+      },
+      "reauth_confirm": {
+        "title": "Reconnexion à GoodHome",
+        "description": "GoodHome a refusé le mot de passe de {email}. Entrez votre mot de passe GoodHome actuel.",
+        "data": {
+          "password": "Mot de passe"
+        }
       }
     },
     "error": {
@@ -16,7 +23,8 @@
       "unknown": "Erreur inconnue"
     },
     "abort": {
-      "already_configured": "Ce compte GoodHome est déjà configuré"
+      "already_configured": "Ce compte GoodHome est déjà configuré",
+      "reauth_successful": "Mot de passe mis à jour, reconnexion à GoodHome"
     }
   },
   "options": {

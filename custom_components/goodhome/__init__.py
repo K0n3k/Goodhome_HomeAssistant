@@ -5,7 +5,7 @@ from datetime import timedelta
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant
-from homeassistant.exceptions import ConfigEntryError, ConfigEntryNotReady
+from homeassistant.exceptions import ConfigEntryAuthFailed, ConfigEntryNotReady
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 from homeassistant.helpers import discovery
 
@@ -25,6 +25,9 @@ def _create_coordinator(hass: HomeAssistant, api: GoodHomeAPI) -> DataUpdateCoor
         """Fetch data from API."""
         try:
             return await hass.async_add_executor_job(api.get_devices)
+        except GoodHomeAuthError as err:
+            # Mot de passe changé : HA propose de saisir le nouveau (flux reauth)
+            raise ConfigEntryAuthFailed(f"GoodHome rejected the credentials: {err}") from err
         except GoodHomeError as err:
             raise UpdateFailed(f"Error communicating with GoodHome: {err}") from err
 
@@ -105,9 +108,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         try:
             await hass.async_add_executor_job(api.login)
         except GoodHomeAuthError as err:
-            raise ConfigEntryError(
-                f"GoodHome rejected the credentials, remove and re-add the integration: {err}"
-            ) from err
+            # HA lance le flux reauth : l'utilisateur saisit son nouveau mot de passe
+            raise ConfigEntryAuthFailed(f"GoodHome rejected the credentials: {err}") from err
         except GoodHomeError as err:
             raise ConfigEntryNotReady(f"Cannot reach GoodHome: {err}") from err
     else:

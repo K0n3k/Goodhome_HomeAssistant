@@ -1,5 +1,8 @@
 """Config flow pour GoodHome integration."""
 import logging
+from collections.abc import Mapping
+from typing import Any
+
 import voluptuous as vol
 
 from homeassistant import config_entries
@@ -17,6 +20,22 @@ class GoodHomeConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
     VERSION = 1
 
+    _reauth_entry: config_entries.ConfigEntry | None = None
+
+    async def _async_validate_login(self, email: str, password: str) -> str | None:
+        """Try to log in. Return an error key for the form, or None on success."""
+        api = GoodHomeAPI(None, None, email, password)
+        try:
+            await self.hass.async_add_executor_job(api.login)
+        except GoodHomeAuthError:
+            return "invalid_auth"
+        except GoodHomeConnectionError:
+            return "cannot_connect"
+        except Exception:  # pylint: disable=broad-except
+            _LOGGER.exception("Unexpected error during GoodHome login")
+            return "unknown"
+        return None
+
     async def async_step_user(self, user_input=None):
         """Handle the initial step."""
         errors = {}
@@ -29,16 +48,8 @@ class GoodHomeConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             self._abort_if_unique_id_configured()
 
             # Tester la connexion
-            api = GoodHomeAPI(None, None, email, password)
-            try:
-                await self.hass.async_add_executor_job(api.login)
-            except GoodHomeAuthError:
-                errors["base"] = "invalid_auth"
-            except GoodHomeConnectionError:
-                errors["base"] = "cannot_connect"
-            except Exception:  # pylint: disable=broad-except
-                _LOGGER.exception("Unexpected error during GoodHome login")
-                errors["base"] = "unknown"
+            if error := await self._async_validate_login(email, password):
+                errors["base"] = error
             else:
                 return self.async_create_entry(
                     title=f"GoodHome ({email})",
@@ -57,6 +68,38 @@ class GoodHomeConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         return self.async_show_form(
             step_id="user",
             data_schema=data_schema,
+            errors=errors,
+        )
+
+    async def async_step_reauth(self, entry_data: Mapping[str, Any]):
+        """Start re-login when GoodHome rejects the stored credentials."""
+        self._reauth_entry = self.hass.config_entries.async_get_entry(
+            self.context["entry_id"]
+        )
+        return await self.async_step_reauth_confirm()
+
+    async def async_step_reauth_confirm(self, user_input=None):
+        """Ask for the new password and update the existing entry."""
+        errors = {}
+        entry = self._reauth_entry
+        email = entry.data.get(CONF_EMAIL, "")
+
+        if user_input is not None:
+            password = user_input[CONF_PASSWORD]
+            if error := await self._async_validate_login(email, password):
+                errors["base"] = error
+            else:
+                # Même entrée : les entités et leurs réglages sont conservés
+                self.hass.config_entries.async_update_entry(
+                    entry, data={**entry.data, CONF_PASSWORD: password}
+                )
+                await self.hass.config_entries.async_reload(entry.entry_id)
+                return self.async_abort(reason="reauth_successful")
+
+        return self.async_show_form(
+            step_id="reauth_confirm",
+            data_schema=vol.Schema({vol.Required(CONF_PASSWORD): str}),
+            description_placeholders={"email": email},
             errors=errors,
         )
 

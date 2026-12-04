@@ -8,6 +8,13 @@
           "email": "Email",
           "password": "Password"
         }
+      },
+      "reauth_confirm": {
+        "title": "Re-authenticate GoodHome",
+        "description": "GoodHome rejected the password for {email}. Enter your current GoodHome password.",
+        "data": {
+          "password": "Password"
+        }
       }
     },
     "error": {
@@ -16,7 +23,8 @@
       "unknown": "Unknown error"
     },
     "abort": {
-      "already_configured": "This GoodHome account is already configured"
+      "already_configured": "This GoodHome account is already configured",
+      "reauth_successful": "Password updated, GoodHome is reconnecting"
     }
   },
   "options": {
