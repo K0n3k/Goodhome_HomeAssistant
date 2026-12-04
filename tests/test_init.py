@@ -53,7 +53,6 @@ async def test_unload(hass: HomeAssistant, mock_api: FakeGoodHomeAPI, config_ent
     assert await hass.config_entries.async_unload(config_entry.entry_id)
     await hass.async_block_till_done()
     assert config_entry.state is ConfigEntryState.NOT_LOADED
-    assert config_entry.entry_id not in hass.data[DOMAIN]
 
 
 async def test_rejected_password_at_setup_asks_for_a_new_one(

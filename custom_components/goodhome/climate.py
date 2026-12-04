@@ -40,8 +40,7 @@ def _entities(coordinator, api, device):
 
 async def async_setup_entry(hass, entry, async_add_entities):
     """Set up the platform (config entry); radiators added later appear on their own."""
-    runtime = hass.data[DOMAIN][entry.entry_id]
-    coordinator, api = runtime["coordinator"], runtime["api"]
+    coordinator, api = entry.runtime_data.coordinator, entry.runtime_data.api
     async_add_devices(
         entry, coordinator, async_add_entities, lambda device: _entities(coordinator, api, device)
     )
@@ -261,9 +260,7 @@ class GoodHomeClimate(GoodHomeConfirmMixin, GoodHomeEntity, ClimateEntity):
         await asyncio.sleep(DEBOUNCE_DELAY)
         _LOGGER.debug("Setting temperature to %s after debounce", temperature)
 
-        success = await self.hass.async_add_executor_job(
-            self._api.set_temperature, self._device_id, temperature
-        )
+        success = await self._api.set_temperature(self._device_id, temperature)
         if not success:
             # Le service a déjà rendu la main : on ne peut que journaliser
             _LOGGER.error("GoodHome did not accept temperature %s for %s", temperature, self.entity_id)
@@ -284,7 +281,7 @@ class GoodHomeClimate(GoodHomeConfirmMixin, GoodHomeEntity, ClimateEntity):
 
     async def _async_send(self, send, check, description: str) -> None:
         """Send a command and confirm it in the background."""
-        success = await self.hass.async_add_executor_job(send)
+        success = await send()
         if not success:
             self._set_pending()
             self.async_write_ha_state()

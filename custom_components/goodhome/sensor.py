@@ -51,8 +51,7 @@ def _entities(coordinator, api, device, power_overrides=None):
 
 async def async_setup_entry(hass, entry, async_add_entities):
     """Set up the platform (config entry); radiators added later appear on their own."""
-    runtime = hass.data[DOMAIN][entry.entry_id]
-    coordinator, api = runtime["coordinator"], runtime["api"]
+    coordinator, api = entry.runtime_data.coordinator, entry.runtime_data.api
     power_overrides = entry.options.get(CONF_POWER_OVERRIDES)
     async_add_devices(
         entry,

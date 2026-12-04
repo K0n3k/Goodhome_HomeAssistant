@@ -53,8 +53,7 @@ def _entities(coordinator, api, device):
 
 async def async_setup_entry(hass, entry, async_add_entities):
     """Set up the platform (config entry); radiators added later appear on their own."""
-    runtime = hass.data[DOMAIN][entry.entry_id]
-    coordinator, api = runtime["coordinator"], runtime["api"]
+    coordinator, api = entry.runtime_data.coordinator, entry.runtime_data.api
     async_add_devices(
         entry, coordinator, async_add_entities, lambda device: _entities(coordinator, api, device)
     )
@@ -111,9 +110,7 @@ class GoodHomeTargetModeSelect(GoodHomeConfirmMixin, GoodHomeEntity, SelectEntit
 
         _LOGGER.debug("Setting target mode to %s (value: %s) for device %s", option, mode_value, self._device_id)
 
-        success = await self.hass.async_add_executor_job(
-            self._api.set_parameter, self._device_id, "targetMode", mode_value
-        )
+        success = await self._api.set_parameter(self._device_id, "targetMode", mode_value)
         if not success:
             self._optimistic_state = None
             self.async_write_ha_state()

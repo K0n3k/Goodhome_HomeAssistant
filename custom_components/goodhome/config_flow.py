@@ -7,6 +7,7 @@ import voluptuous as vol
 
 from homeassistant import config_entries
 from homeassistant.core import callback
+from homeassistant.helpers.aiohttp_client import async_create_clientsession
 from homeassistant.const import CONF_EMAIL, CONF_PASSWORD
 from homeassistant.helpers.selector import (
     NumberSelector,
@@ -44,9 +45,10 @@ class GoodHomeConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
     async def _async_validate_login(self, email: str, password: str) -> str | None:
         """Try to log in. Return an error key for the form, or None on success."""
-        api = GoodHomeAPI(None, None, email, password)
+        # Session jetable : ses cookies ne doivent pas rejoindre ceux des autres intégrations
+        session = async_create_clientsession(self.hass, auto_cleanup=False)
         try:
-            await self.hass.async_add_executor_job(api.login)
+            await GoodHomeAPI(session, None, None, email, password).login()
         except GoodHomeAuthError:
             return "invalid_auth"
         except GoodHomeConnectionError:
@@ -54,6 +56,8 @@ class GoodHomeConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         except Exception:  # pylint: disable=broad-except
             _LOGGER.exception("Unexpected error during GoodHome login")
             return "unknown"
+        finally:
+            await session.close()
         return None
 
     async def async_step_user(self, user_input=None):
@@ -192,8 +196,8 @@ class GoodHomeOptionsFlow(config_entries.OptionsFlow):
 
     async def async_step_device_power(self, user_input=None):
         """Rated power of one radiator, for the power consumption sensor."""
-        runtime = self.hass.data.get(DOMAIN, {}).get(self._entry.entry_id)
-        devices = (runtime["coordinator"].data or []) if runtime else []
+        loaded = self._entry.state is config_entries.ConfigEntryState.LOADED
+        devices = (self._entry.runtime_data.coordinator.data or []) if loaded else []
         if not devices:
             return self.async_abort(reason="no_devices")
 

@@ -27,8 +27,7 @@ def _entities(coordinator, api, device):
 
 async def async_setup_entry(hass, entry, async_add_entities):
     """Set up the platform (config entry); radiators added later appear on their own."""
-    runtime = hass.data[DOMAIN][entry.entry_id]
-    coordinator, api = runtime["coordinator"], runtime["api"]
+    coordinator, api = entry.runtime_data.coordinator, entry.runtime_data.api
     async_add_devices(
         entry, coordinator, async_add_entities, lambda device: _entities(coordinator, api, device)
     )

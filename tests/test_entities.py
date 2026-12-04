@@ -75,14 +75,14 @@ async def test_climate_eco_after_absence_is_eco_preset(
 ) -> None:
     climate = entity_id(hass, "climate", "goodhome_climate_d1")
     loaded.devices[0]["state"]["targetMode"] = 30
-    await hass.data[DOMAIN][next(iter(hass.data[DOMAIN]))]["coordinator"].async_refresh()
+    await hass.config_entries.async_entries(DOMAIN)[0].runtime_data.coordinator.async_refresh()
     state = hass.states.get(climate)
     assert state.attributes["preset_mode"] == "eco"
     assert state.attributes["eco_reason"] == "absence"
 
 
 async def refresh(hass: HomeAssistant) -> None:
-    await hass.data[DOMAIN][next(iter(hass.data[DOMAIN]))]["coordinator"].async_refresh()
+    await hass.config_entries.async_entries(DOMAIN)[0].runtime_data.coordinator.async_refresh()
 
 
 async def test_climate_auto_returns_to_the_schedule(hass: HomeAssistant, loaded: FakeGoodHomeAPI) -> None:
@@ -194,7 +194,7 @@ async def test_select_rejects_old_french_labels(hass: HomeAssistant, loaded: Fak
 async def test_select_unknown_mode_is_unknown(hass: HomeAssistant, loaded: FakeGoodHomeAPI) -> None:
     select = entity_id(hass, "select", "goodhome_target_mode_d1")
     loaded.devices[0]["state"]["targetMode"] = 99
-    await hass.data[DOMAIN][next(iter(hass.data[DOMAIN]))]["coordinator"].async_refresh()
+    await hass.config_entries.async_entries(DOMAIN)[0].runtime_data.coordinator.async_refresh()
     assert hass.states.get(select).state == "unknown"
 
 
@@ -248,10 +248,10 @@ async def test_power_unknown_without_model_or_override(
 async def test_problem_sensor_ignores_null_fault(hass: HomeAssistant, loaded: FakeGoodHomeAPI) -> None:
     problem = entity_id(hass, "binary_sensor", "goodhome_d1_problem")
     loaded.devices[0]["state"]["faultSystem"] = None
-    await hass.data[DOMAIN][next(iter(hass.data[DOMAIN]))]["coordinator"].async_refresh()
+    await hass.config_entries.async_entries(DOMAIN)[0].runtime_data.coordinator.async_refresh()
     assert hass.states.get(problem).state == "off"
     loaded.devices[0]["state"]["faultSystem"] = 4
-    await hass.data[DOMAIN][next(iter(hass.data[DOMAIN]))]["coordinator"].async_refresh()
+    await hass.config_entries.async_entries(DOMAIN)[0].runtime_data.coordinator.async_refresh()
     assert hass.states.get(problem).state == "on"
 
 

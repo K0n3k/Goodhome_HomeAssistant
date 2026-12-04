@@ -116,7 +116,7 @@ async def test_options_poll_interval(
     await hass.async_block_till_done()
 
     assert config_entry.options == {"scan_interval": 120}
-    coordinator = hass.data[DOMAIN][config_entry.entry_id]["coordinator"]
+    coordinator = config_entry.runtime_data.coordinator
     assert coordinator.update_interval.total_seconds() == 120  # reloaded with the new value
 
 
