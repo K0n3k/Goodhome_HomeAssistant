@@ -3,10 +3,9 @@ import logging
 
 from homeassistant.components.select import SelectEntity
 from homeassistant.exceptions import HomeAssistantError
-from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from .const import DOMAIN
-from .entity import GoodHomeConfirmMixin, GoodHomeDeviceMixin, async_add_devices
+from .entity import GoodHomeConfirmMixin, GoodHomeEntity, async_add_devices
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -70,7 +69,7 @@ async def async_setup_entry(hass, entry, async_add_entities):
     )
 
 
-class GoodHomeTargetModeSelect(GoodHomeDeviceMixin, GoodHomeConfirmMixin, CoordinatorEntity, SelectEntity):
+class GoodHomeTargetModeSelect(GoodHomeConfirmMixin, GoodHomeEntity, SelectEntity):
     """Representation of a GoodHome Target Mode Select."""
     
     _attr_icon = "mdi:target"
@@ -85,20 +84,12 @@ class GoodHomeTargetModeSelect(GoodHomeDeviceMixin, GoodHomeConfirmMixin, Coordi
     
     def __init__(self, coordinator, api, device):
         """Initialize the select entity."""
-        super().__init__(coordinator)
+        super().__init__(coordinator, device)
         self._api = api
-        self._device_id = device["id"]
-        self._device_name = device["name"]
         self._attr_unique_id = f"goodhome_target_mode_{device['id']}"
         self._attr_options = TARGET_MODE_OPTIONS
         self._optimistic_state = None
     
-    def _get_device(self):
-        """Get the device data from coordinator."""
-        for device in self.coordinator.data:
-            if device["id"] == self._device_id:
-                return device
-        return None
     
     @property
     def current_option(self):

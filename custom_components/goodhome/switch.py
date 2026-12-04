@@ -5,10 +5,9 @@ from homeassistant.components.switch import SwitchEntity
 from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
-from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from .const import DOMAIN
-from .entity import GoodHomeConfirmMixin, GoodHomeDeviceMixin, as_bool, async_add_devices
+from .entity import GoodHomeConfirmMixin, GoodHomeEntity, as_bool, async_add_devices
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -43,7 +42,7 @@ async def async_setup_entry(hass, entry, async_add_entities):
     )
 
 
-class GoodHomeSwitch(GoodHomeDeviceMixin, GoodHomeConfirmMixin, CoordinatorEntity, SwitchEntity):
+class GoodHomeSwitch(GoodHomeConfirmMixin, GoodHomeEntity, SwitchEntity):
     """Representation of a GoodHome Switch."""
 
     # Réglages du radiateur : rangés dans « Configuration » sur la page de l'appareil
@@ -56,10 +55,8 @@ class GoodHomeSwitch(GoodHomeDeviceMixin, GoodHomeConfirmMixin, CoordinatorEntit
     
     def __init__(self, coordinator, api, device, parameter_name, translation_key, icon):
         """Initialize the switch."""
-        super().__init__(coordinator)
+        super().__init__(coordinator, device)
         self._api = api
-        self._device_id = device["id"]
-        self._device_name = device["name"]
         self._parameter_name = parameter_name
         self._attr_translation_key = translation_key
         self._attr_has_entity_name = True
@@ -69,23 +66,7 @@ class GoodHomeSwitch(GoodHomeDeviceMixin, GoodHomeConfirmMixin, CoordinatorEntit
         # On gère l'état optimiste différemment
         self._optimistic_state = None  # État local temporaire
         
-    def _get_device(self):
-        """Get device from coordinator data."""
-        for device in self.coordinator.data:
-            if device["id"] == self._device_id:
-                return device
-        return None
     
-    @property
-    def available(self):
-        """Return True if entity is available."""
-        # Dernière interrogation du cloud échouée : ne pas afficher des valeurs périmées
-        if not super().available:
-            return False
-        device = self._get_device()
-        if device:
-            return device.get("connected", False)
-        return False
     
     @property
     def is_on(self):

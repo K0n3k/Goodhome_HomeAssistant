@@ -302,3 +302,20 @@ def test_every_preset_is_translated(path) -> None:
     strings = json.loads((COMPONENT / path).read_text(encoding="utf-8"))
     presets = strings["entity"]["climate"]["thermostat"]["state_attributes"]["preset_mode"]["state"]
     assert set(presets) == set(PRESET_MODES)
+
+
+async def test_offline_radiator_makes_its_entities_unavailable(
+    hass: HomeAssistant, loaded: FakeGoodHomeAPI
+) -> None:
+    """The select used to stay available when its radiator went offline."""
+    loaded.devices[0]["connected"] = False
+    await refresh(hass)
+    registry = er.async_get(hass)
+    for entry in registry.entities.values():
+        if entry.platform != DOMAIN or entry.disabled or "_d1" not in entry.unique_id:
+            continue
+        state = hass.states.get(entry.entity_id).state
+        if entry.unique_id == "goodhome_d1_connectivity":
+            assert state == "off"  # reste disponible pour montrer la déconnexion
+        else:
+            assert state == "unavailable", entry.entity_id

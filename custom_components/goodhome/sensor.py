@@ -8,11 +8,10 @@ from homeassistant.components.sensor import (
 )
 from homeassistant.const import PERCENTAGE, UnitOfTemperature
 from homeassistant.core import HomeAssistant
-from homeassistant.helpers.update_coordinator import CoordinatorEntity
 from homeassistant.helpers.entity import EntityCategory
 
 from .const import CONF_POWER_OVERRIDES, DOMAIN
-from .entity import GoodHomeDeviceMixin, async_add_devices, rated_power_watts
+from .entity import GoodHomeEntity, async_add_devices, rated_power_watts
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -72,7 +71,7 @@ async def async_setup_entry(hass, entry, async_add_entities):
     )
 
 
-class GoodHomeSensor(GoodHomeDeviceMixin, CoordinatorEntity, SensorEntity):
+class GoodHomeSensor(GoodHomeEntity, SensorEntity):
     """Representation of a GoodHome Sensor."""
 
     # Puissance nominale saisie dans les options (W), None = lue dans le modèle
@@ -99,9 +98,7 @@ class GoodHomeSensor(GoodHomeDeviceMixin, CoordinatorEntity, SensorEntity):
         entity_category=None,
     ):
         """Initialize the sensor."""
-        super().__init__(coordinator)
-        self._device_id = device["id"]
-        self._device_name = device["name"]
+        super().__init__(coordinator, device)
         self._sensor_type = sensor_type
         self._attr_translation_key = translation_key
         self._attr_has_entity_name = True
@@ -111,23 +108,7 @@ class GoodHomeSensor(GoodHomeDeviceMixin, CoordinatorEntity, SensorEntity):
         self._attr_state_class = state_class
         self._attr_entity_category = entity_category
         
-    def _get_device(self):
-        """Get device from coordinator data."""
-        for device in self.coordinator.data:
-            if device["id"] == self._device_id:
-                return device
-        return None
     
-    @property
-    def available(self):
-        """Return True if entity is available."""
-        # Dernière interrogation du cloud échouée : ne pas afficher des valeurs périmées
-        if not super().available:
-            return False
-        device = self._get_device()
-        if device:
-            return device.get("connected", False)
-        return False
     
     @property
     def native_value(self):

@@ -41,6 +41,7 @@ et ce projet adhère au [Semantic Versioning](https://semver.org/lang/fr/).
 - 🐛 Le capteur « apprentissage en amélioration » n'avait pas de nom propre (il s'appelait comme le radiateur) ; noms traduits pour les capteurs binaires
 - 🐛 Consommation électrique « inconnue » au lieu de 0 W quand la puissance du radiateur n'est pas connue (renseignez-la dans les options)
 - 🐛 Le même compte pouvait être ajouté deux fois avec une casse d'email différente (`Me@x.com` / `me@x.com`)
+- 🐛 Le sélecteur de mode restait disponible quand son radiateur était hors ligne
 - 🐛 Le mode 0 (« par défaut ») n'est plus affiché comme Off : le thermostat montre Auto ou Heat selon le mode manuel
 - 🐛 Le capteur « Problème » ne s'allume plus quand le cloud renvoie un code de défaut vide
 - 🐛 La valeur optimiste d'un `number` non confirmé restait affichée indéfiniment

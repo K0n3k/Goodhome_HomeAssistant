@@ -14,10 +14,9 @@ from homeassistant.components.climate import (
 from homeassistant.const import ATTR_TEMPERATURE, UnitOfTemperature
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
-from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from .const import DEBOUNCE_DELAY, DOMAIN
-from .entity import GoodHomeConfirmMixin, GoodHomeDeviceMixin, as_bool, async_add_devices
+from .entity import GoodHomeConfirmMixin, GoodHomeEntity, as_bool, async_add_devices
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -57,7 +56,7 @@ async def async_setup_entry(hass, entry, async_add_entities):
     )
 
 
-class GoodHomeClimate(GoodHomeDeviceMixin, GoodHomeConfirmMixin, CoordinatorEntity, ClimateEntity):
+class GoodHomeClimate(GoodHomeConfirmMixin, GoodHomeEntity, ClimateEntity):
     """Representation of a GoodHome Climate device."""
 
     _attr_translation_key = "thermostat"
@@ -83,9 +82,8 @@ class GoodHomeClimate(GoodHomeDeviceMixin, GoodHomeConfirmMixin, CoordinatorEnti
     
     def __init__(self, coordinator, api, device):
         """Initialize the climate device."""
-        super().__init__(coordinator)
+        super().__init__(coordinator, device)
         self._api = api
-        self._device_id = device["id"]
         self._attr_name = device["name"]
         self._attr_unique_id = f"goodhome_climate_{device['id']}"
         self._debounce_task = None
@@ -93,23 +91,7 @@ class GoodHomeClimate(GoodHomeDeviceMixin, GoodHomeConfirmMixin, CoordinatorEnti
         self._pending_hvac_mode = None
         self._pending_preset_mode = None
         
-    @property
-    def available(self):
-        """Return True if entity is available."""
-        # Dernière interrogation du cloud échouée : ne pas afficher des valeurs périmées
-        if not super().available:
-            return False
-        device = self._get_device()
-        if device:
-            return device.get("connected", False)
-        return False
     
-    def _get_device(self):
-        """Get device from coordinator data."""
-        for device in self.coordinator.data:
-            if device["id"] == self._device_id:
-                return device
-        return None
     
     @property
     def current_temperature(self):
