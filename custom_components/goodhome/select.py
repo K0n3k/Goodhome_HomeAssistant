@@ -1,11 +1,11 @@
 """Support for GoodHome Select entities."""
 import logging
-import asyncio
 
 from homeassistant.components.select import SelectEntity
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
-from .const import POLLING_MAX_ATTEMPTS, POLLING_INTERVAL
+from .entity import GoodHomeConfirmMixin
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -48,11 +48,8 @@ TARGET_MODE_OPTIONS = [
 
 async def async_setup_platform(hass, config, async_add_entities, discovery_info=None):
     """Set up the GoodHome select platform (YAML)."""
-    if discovery_info is None:
-        return
-    
-    coordinator = discovery_info["coordinator"]
-    api = discovery_info["api"]
+    coordinator = hass.data["goodhome"]["coordinator"]
+    api = hass.data["goodhome"]["api"]
     
     devices = coordinator.data
     entities = []
@@ -60,7 +57,7 @@ async def async_setup_platform(hass, config, async_add_entities, discovery_info=
     for device in devices:
         entities.append(GoodHomeTargetModeSelect(coordinator, api, device))
     
-    async_add_entities(entities, True)
+    async_add_entities(entities)
 
 async def async_setup_entry(hass, entry, async_add_entities):
     """Set up the GoodHome select platform (config entry)."""
@@ -73,9 +70,9 @@ async def async_setup_entry(hass, entry, async_add_entities):
     for device in devices:
         entities.append(GoodHomeTargetModeSelect(coordinator, api, device))
     
-    async_add_entities(entities, True)
+    async_add_entities(entities)
 
-class GoodHomeTargetModeSelect(CoordinatorEntity, SelectEntity):
+class GoodHomeTargetModeSelect(GoodHomeConfirmMixin, CoordinatorEntity, SelectEntity):
     """Representation of a GoodHome Target Mode Select."""
     
     _attr_icon = "mdi:target"
@@ -128,52 +125,36 @@ class GoodHomeTargetModeSelect(CoordinatorEntity, SelectEntity):
     async def async_select_option(self, option: str) -> None:
         """Change the selected option."""
         if option not in TARGET_MODES:
-            _LOGGER.error(f"Unknown target mode: {option}")
-            return
-        
+            raise HomeAssistantError(f"Unknown GoodHome target mode: {option}")
+
         mode_value = TARGET_MODES[option]
-        
+
         # État optimiste : afficher immédiatement le changement dans l'interface
+        self._async_cancel_confirmation()
         self._optimistic_state = option
         self.async_write_ha_state()
-        
-        _LOGGER.debug(f"Setting target mode to {option} (value: {mode_value}) for device {self._device_id}")
-        
-        # Envoyer la commande à l'API
+
+        _LOGGER.debug("Setting target mode to %s (value: %s) for device %s", option, mode_value, self._device_id)
+
         success = await self.hass.async_add_executor_job(
-            self._api.set_parameter,
-            self._device_id,
-            "targetMode",
-            mode_value
+            self._api.set_parameter, self._device_id, "targetMode", mode_value
         )
-        
-        if success:
-            # Attendre que le thermostat traite la commande (jusqu'à 40 secondes)
-            for attempt in range(POLLING_MAX_ATTEMPTS):
-                await asyncio.sleep(POLLING_INTERVAL)
-                await self.coordinator.async_request_refresh()
-                
-                # Vérifier si l'état de l'API correspond à notre commande
-                device = self._get_device()
-                if device and device.get("state"):
-                    api_value = device["state"].get("targetMode")
-                    if api_value == mode_value:
-                        # État confirmé par l'API
-                        _LOGGER.info(f"Target mode {option} confirmed after {(attempt+1)*POLLING_INTERVAL}s")
-                        self._optimistic_state = None
-                        self.async_write_ha_state()
-                        return
-            
-            # Après le timeout, abandonner l'état optimiste même sans confirmation
-            _LOGGER.warning(f"Target mode {option} not confirmed after {POLLING_MAX_ATTEMPTS*POLLING_INTERVAL}s, assuming success")
+        if not success:
             self._optimistic_state = None
             self.async_write_ha_state()
-        else:
-            # Échec de la commande, revenir à l'état précédent
-            _LOGGER.error(f"Failed to set target mode to {option}")
-            self._optimistic_state = None
-            self.async_write_ha_state()
-    
+            raise HomeAssistantError(f"GoodHome did not accept target mode {option}")
+
+        def check():
+            device = self._get_device()
+            return bool(device and device.get("state") and device["state"].get("targetMode") == mode_value)
+
+        self._async_confirm_in_background(
+            check, f"{self.entity_id} -> {option}", self._clear_optimistic_state
+        )
+
+    def _clear_optimistic_state(self):
+        self._optimistic_state = None
+
     @property
     def extra_state_attributes(self):
         """Return extra state attributes."""
