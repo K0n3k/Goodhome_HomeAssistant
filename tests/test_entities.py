@@ -172,3 +172,21 @@ async def test_power_from_model_and_override(
     info = hass.states.get(entity_id(hass, "sensor", "goodhome_d2_device_info"))
     assert info.attributes["power_watts"] == 2000
     assert info.attributes["power_source"] == "options"
+
+
+async def test_power_unknown_without_model_or_override(
+    hass: HomeAssistant, loaded: FakeGoodHomeAPI
+) -> None:
+    """GHRAD has no wattage in its name: unknown, not a false 0 W."""
+    bureau = entity_id(hass, "sensor", "goodhome_d2_power_consumption")
+    assert hass.states.get(bureau).state == "unknown"
+
+
+async def test_problem_sensor_ignores_null_fault(hass: HomeAssistant, loaded: FakeGoodHomeAPI) -> None:
+    problem = entity_id(hass, "binary_sensor", "goodhome_d1_problem")
+    loaded.devices[0]["state"]["faultSystem"] = None
+    await hass.data[DOMAIN][next(iter(hass.data[DOMAIN]))]["coordinator"].async_refresh()
+    assert hass.states.get(problem).state == "off"
+    loaded.devices[0]["state"]["faultSystem"] = 4
+    await hass.data[DOMAIN][next(iter(hass.data[DOMAIN]))]["coordinator"].async_refresh()
+    assert hass.states.get(problem).state == "on"

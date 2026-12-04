@@ -11,6 +11,10 @@ from pytest_homeassistant_custom_component.common import MockConfigEntry
 from homeassistant.const import CONF_EMAIL, CONF_PASSWORD
 from homeassistant.core import HomeAssistant
 
+# Importé ici pour que patch() trouve le module même quand un seul fichier de test tourne
+import custom_components.goodhome  # noqa: F401
+import custom_components.goodhome.config_flow  # noqa: F401
+
 DOMAIN = "goodhome"
 EMAIL = "me@example.com"
 PASSWORD = "s3cret-pass"

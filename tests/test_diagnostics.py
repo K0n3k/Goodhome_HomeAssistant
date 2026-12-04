@@ -8,6 +8,7 @@ from pytest_homeassistant_custom_component.common import MockConfigEntry
 from homeassistant.core import HomeAssistant
 
 from custom_components.goodhome.diagnostics import async_get_config_entry_diagnostics
+from custom_components.goodhome.goodhome_api import GoodHomeConnectionError
 
 from .conftest import EMAIL, PASSWORD, FakeGoodHomeAPI, setup_entry
 
@@ -36,3 +37,17 @@ async def test_diagnostics_when_not_loaded(hass: HomeAssistant, config_entry: Mo
     diagnostics = await async_get_config_entry_diagnostics(hass, config_entry)
     assert diagnostics["loaded"] is False
     assert EMAIL not in json.dumps(diagnostics, default=str)
+
+
+async def test_diagnostics_hide_account_id_in_last_error(
+    hass: HomeAssistant, mock_api: FakeGoodHomeAPI, config_entry: MockConfigEntry
+) -> None:
+    await setup_entry(hass, config_entry)
+    mock_api.get_devices.side_effect = GoodHomeConnectionError(
+        "GET https://shkf02.goodhome.com/v1/users/user-1/devices failed (HTTP 500)"
+    )
+    await hass.data["goodhome"][config_entry.entry_id]["coordinator"].async_refresh()
+
+    diagnostics = await async_get_config_entry_diagnostics(hass, config_entry)
+    assert "HTTP 500" in diagnostics["coordinator"]["last_exception"]
+    assert "user-1" not in json.dumps(diagnostics, default=str)
