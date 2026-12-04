@@ -20,12 +20,11 @@ from homeassistant.helpers import (
     device_registry as dr,
     issue_registry as ir,
 )
-from homeassistant.helpers.aiohttp_client import async_create_clientsession
 
 from .const import CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL
 from .entity import goodhome_device_info
 from .goodhome_api import GoodHomeAPI, GoodHomeAuthError, GoodHomeError
-from .models import GoodHomeConfigEntry, GoodHomeData
+from .models import GoodHomeConfigEntry, GoodHomeData, async_get_goodhome_session
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -55,7 +54,10 @@ PLATFORMS = [Platform.CLIMATE, Platform.SENSOR, Platform.BINARY_SENSOR, Platform
 
 
 def _create_coordinator(
-    hass: HomeAssistant, api: GoodHomeAPI, scan_interval: int = DEFAULT_SCAN_INTERVAL
+    hass: HomeAssistant,
+    entry: GoodHomeConfigEntry,
+    api: GoodHomeAPI,
+    scan_interval: int = DEFAULT_SCAN_INTERVAL,
 ) -> DataUpdateCoordinator:
     """Create the coordinator polling the GoodHome cloud."""
 
@@ -72,6 +74,8 @@ def _create_coordinator(
     return DataUpdateCoordinator(
         hass,
         _LOGGER,
+        # Obligatoire depuis HA 2026.8 (avant : déduit du contexte, avec un avertissement)
+        config_entry=entry,
         name=DOMAIN,
         update_method=async_update_data,
         update_interval=timedelta(seconds=scan_interval),
@@ -152,9 +156,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: GoodHomeConfigEntry) -> 
     user_id = entry.data.get("user_id")
     token = entry.data.get("token")
 
-    # Session propre à l'entrée (cookies du compte), fermée au déchargement
-    session = async_create_clientsession(hass, auto_cleanup=False)
-    entry.async_on_unload(session.close)
+    session = async_get_goodhome_session(hass)
 
     # Priorité à email/password si disponibles
     if email and password:
@@ -170,7 +172,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: GoodHomeConfigEntry) -> 
         api = GoodHomeAPI(session, user_id, token)
 
     coordinator = _create_coordinator(
-        hass, api, entry.options.get(CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL)
+        hass, entry, api, entry.options.get(CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL)
     )
 
     # Lève ConfigEntryNotReady (HA réessaiera) si le cloud ne répond pas
@@ -228,5 +230,5 @@ async def _async_options_updated(hass: HomeAssistant, entry: GoodHomeConfigEntry
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: GoodHomeConfigEntry) -> bool:
-    """Unload a config entry (the HTTP session is closed by async_on_unload)."""
+    """Unload a config entry."""
     return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)

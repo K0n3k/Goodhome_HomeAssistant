@@ -7,7 +7,6 @@ import voluptuous as vol
 
 from homeassistant import config_entries
 from homeassistant.core import callback
-from homeassistant.helpers.aiohttp_client import async_create_clientsession
 from homeassistant.const import CONF_EMAIL, CONF_PASSWORD
 from homeassistant.helpers.selector import (
     NumberSelector,
@@ -29,6 +28,7 @@ from .const import (
 )
 from .entity import model_power_watts
 from .goodhome_api import GoodHomeAPI, GoodHomeAuthError, GoodHomeConnectionError
+from .models import async_get_goodhome_session
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -45,8 +45,7 @@ class GoodHomeConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
     async def _async_validate_login(self, email: str, password: str) -> str | None:
         """Try to log in. Return an error key for the form, or None on success."""
-        # Session jetable : ses cookies ne doivent pas rejoindre ceux des autres intégrations
-        session = async_create_clientsession(self.hass, auto_cleanup=False)
+        session = async_get_goodhome_session(self.hass)
         try:
             await GoodHomeAPI(session, None, None, email, password).login()
         except GoodHomeAuthError:
@@ -56,8 +55,6 @@ class GoodHomeConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         except Exception:  # pylint: disable=broad-except
             _LOGGER.exception("Unexpected error during GoodHome login")
             return "unknown"
-        finally:
-            await session.close()
         return None
 
     async def async_step_user(self, user_input=None):

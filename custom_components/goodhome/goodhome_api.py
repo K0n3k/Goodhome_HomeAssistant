@@ -56,8 +56,7 @@ class GoodHomeAPI:
     """Talks to the GoodHome cloud.
 
     Calls are serialized with a lock because they share the token and the
-    socket.io session. The aiohttp session should have its own cookie jar
-    (one per account), like requests.Session had.
+    socket.io session. The cloud needs no cookies: the session can be shared.
     """
 
     def __init__(self, session: aiohttp.ClientSession, user_id=None, token=None, email=None, password=None):

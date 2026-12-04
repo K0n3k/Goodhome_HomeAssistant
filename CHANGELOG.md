@@ -10,7 +10,7 @@ et ce projet adhère au [Semantic Versioning](https://semver.org/lang/fr/).
 ### ⚠️ Changement incompatible
 - Les options de `select.xxx_target_mode` sont désormais des identifiants stables (`forced_comfort`, `auto_eco`…) au lieu des libellés français. L'interface les affiche traduits (français ou anglais), mais les automations qui utilisent `Forcé Confort` & co doivent être mises à jour (voir le tableau du README)
 - La configuration YAML (`goodhome:` dans configuration.yaml) n'est plus utilisée : un compte email / mot de passe est importé automatiquement dans l'interface, et une notification de réparation demande de retirer la section. Une configuration par jeton (`user_id` / `token`) doit être refaite depuis l'interface
-- Home Assistant 2024.6 minimum (au lieu de 2024.1)
+- Home Assistant 2024.11 minimum (au lieu de 2024.1)
 
 ### Ajouté
 - ⚙️ Options : intervalle d'actualisation (30 s à 1 h) et puissance nominale par radiateur pour le capteur de consommation
@@ -53,7 +53,8 @@ et ce projet adhère au [Semantic Versioning](https://semver.org/lang/fr/).
 - 🔧 `hacs.json` : suppression de la clé obsolète `domains`, ajout de la version minimale de HA
 
 ### Technique
-- Client API asynchrone (aiohttp, session propre à chaque compte) au lieu de `requests` dans un thread : plus de thread bloqué par appel, annulation propre au déchargement
+- Client API asynchrone (aiohttp, session partagée sans cookies, comme le client d'origine) au lieu de `requests` dans un thread : plus de thread bloqué par appel
+- Le coordinateur reçoit son entrée explicitement, comme l'exige HA 2026.8
 - Données d'exécution dans `entry.runtime_data` au lieu de `hass.data`
 - Une seule classe de base pour toutes les entités et un seul chemin d'installation
 
