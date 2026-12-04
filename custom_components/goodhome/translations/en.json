@@ -30,9 +30,30 @@
   "options": {
     "step": {
       "init": {
-        "title": "GoodHome Options",
-        "description": "Configure integration options"
+        "title": "GoodHome options",
+        "menu_options": {
+          "settings": "Polling interval",
+          "device_power": "Radiator power"
+        }
+      },
+      "settings": {
+        "title": "Polling interval",
+        "description": "How often Home Assistant asks the GoodHome cloud for updates.",
+        "data": {
+          "scan_interval": "Polling interval"
+        }
+      },
+      "device_power": {
+        "title": "Radiator power",
+        "description": "Rated power used by the power consumption sensor. Set 0 to use the power read from the model name.",
+        "data": {
+          "device": "Radiator",
+          "power": "Rated power"
+        }
       }
+    },
+    "abort": {
+      "no_devices": "No radiator is loaded yet. Wait for the integration to finish loading, then try again."
     }
   },
   "entity": {

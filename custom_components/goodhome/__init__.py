@@ -9,16 +9,18 @@ from homeassistant.exceptions import ConfigEntryAuthFailed, ConfigEntryNotReady
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 from homeassistant.helpers import discovery
 
+from .const import CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL
 from .goodhome_api import GoodHomeAPI, GoodHomeAuthError, GoodHomeError
 
 _LOGGER = logging.getLogger(__name__)
 
 DOMAIN = "goodhome"
 PLATFORMS = [Platform.CLIMATE, Platform.SENSOR, Platform.BINARY_SENSOR, Platform.SWITCH, Platform.SELECT, Platform.NUMBER]
-UPDATE_INTERVAL = timedelta(seconds=60)
 
 
-def _create_coordinator(hass: HomeAssistant, api: GoodHomeAPI) -> DataUpdateCoordinator:
+def _create_coordinator(
+    hass: HomeAssistant, api: GoodHomeAPI, scan_interval: int = DEFAULT_SCAN_INTERVAL
+) -> DataUpdateCoordinator:
     """Create the coordinator polling the GoodHome cloud."""
 
     async def async_update_data():
@@ -36,7 +38,7 @@ def _create_coordinator(hass: HomeAssistant, api: GoodHomeAPI) -> DataUpdateCoor
         _LOGGER,
         name=DOMAIN,
         update_method=async_update_data,
-        update_interval=UPDATE_INTERVAL,
+        update_interval=timedelta(seconds=scan_interval),
     )
 
 
@@ -115,7 +117,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     else:
         api = GoodHomeAPI(user_id, token)
 
-    coordinator = _create_coordinator(hass, api)
+    coordinator = _create_coordinator(
+        hass, api, entry.options.get(CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL)
+    )
 
     # Lève ConfigEntryNotReady (HA réessaiera) si le cloud ne répond pas
     await coordinator.async_config_entry_first_refresh()
@@ -124,11 +128,21 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     hass.data[DOMAIN][entry.entry_id] = {
         "coordinator": coordinator,
         "api": api,
+        "options": dict(entry.options),
     }
 
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    entry.async_on_unload(entry.add_update_listener(_async_options_updated))
 
     return True
+
+
+async def _async_options_updated(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """Reload when the options change (poll interval, radiator power)."""
+    # Le listener se déclenche aussi quand les données changent (reauth),
+    # qui recharge déjà l'entrée de son côté.
+    if dict(entry.options) != hass.data[DOMAIN][entry.entry_id]["options"]:
+        await hass.config_entries.async_reload(entry.entry_id)
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
