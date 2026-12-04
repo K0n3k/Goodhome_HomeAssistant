@@ -11,282 +11,63 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 from homeassistant.helpers.entity import EntityCategory
 
-from .const import CONF_POWER_OVERRIDES
-from .entity import rated_power_watts
+from .const import CONF_POWER_OVERRIDES, DOMAIN
+from .entity import GoodHomeDeviceMixin, async_add_devices, rated_power_watts
 
 _LOGGER = logging.getLogger(__name__)
 
-async def async_setup_platform(hass, config, async_add_entities, discovery_info=None):
-    """Set up the GoodHome sensor platform (YAML config)."""
-    coordinator = hass.data["goodhome"]["coordinator"]
-    
-    devices = coordinator.data
-    entities = []
-    
-    for device in devices:
-        # Temperature sensor
-        entities.append(
-            GoodHomeSensor(
-                coordinator,
-                device,
-                "temperature",
-                "current_temp",
-                UnitOfTemperature.CELSIUS,
-                SensorDeviceClass.TEMPERATURE,
-                SensorStateClass.MEASUREMENT,
-            )
-        )
-        # Target Temperature sensor
-        entities.append(
-            GoodHomeSensor(
-                coordinator,
-                device,
-                "target_temperature",
-                "target_temp",
-                UnitOfTemperature.CELSIUS,
-                SensorDeviceClass.TEMPERATURE,
-                SensorStateClass.MEASUREMENT,
-            )
-        )
-        # Humidity sensor
-        entities.append(
-            GoodHomeSensor(
-                coordinator,
-                device,
-                "humidity",
-                "humidity",
-                PERCENTAGE,
-                SensorDeviceClass.HUMIDITY,
-                SensorStateClass.MEASUREMENT,
-            )
-        )
-        # Comfort Temperature sensor
-        entities.append(
-            GoodHomeSensor(
-                coordinator,
-                device,
-                "comfort_temp",
-                "comfort_temp",
-                UnitOfTemperature.CELSIUS,
-                SensorDeviceClass.TEMPERATURE,
-                None,
-            )
-        )
-        # Eco Temperature sensor
-        entities.append(
-            GoodHomeSensor(
-                coordinator,
-                device,
-                "eco_temp",
-                "eco_temp",
-                UnitOfTemperature.CELSIUS,
-                SensorDeviceClass.TEMPERATURE,
-                None,
-            )
-        )
-        # Antifreeze Temperature sensor
-        entities.append(
-            GoodHomeSensor(
-                coordinator,
-                device,
-                "antifreeze_temp",
-                "antifreeze_temp",
-                UnitOfTemperature.CELSIUS,
-                SensorDeviceClass.TEMPERATURE,
-                None,
-            )
-        )
-        # Duty Cycle sensor (heating power)
-        entities.append(
-            GoodHomeSensor(
-                coordinator,
-                device,
-                "duty_cycle",
-                "duty_cycle",
-                PERCENTAGE,
-                SensorDeviceClass.POWER_FACTOR,
-                SensorStateClass.MEASUREMENT,
-            )
-        )
-        # Power consumption sensor (calculated from duty_cycle and device power)
-        entities.append(
-            GoodHomeSensor(
-                coordinator,
-                device,
-                "power_consumption",
-                "power_consumption",
-                "W",
-                SensorDeviceClass.POWER,
-                SensorStateClass.MEASUREMENT,
-            )
-        )
-        # Device Info sensor (diagnostic)
-        entities.append(
-            GoodHomeSensor(
-                coordinator,
-                device,
-                "device_info",
-                "device_info",
-                None,
-                None,
-                None,
-                EntityCategory.DIAGNOSTIC,
-            )
-        )
+_C = UnitOfTemperature.CELSIUS
+_T = SensorDeviceClass.TEMPERATURE
+_M = SensorStateClass.MEASUREMENT
 
-        # Auto-learning progress sensor (14-day learning period)
-        entities.append(
-            GoodHomeSensor(
-                coordinator,
-                device,
-                "self_learning_days",
-                "self_learning_days",
-                "d",
-                None,
-                None,
-            )
-        )
-    
-    async_add_entities(entities)
+# (type, clé de traduction, unité, classe, state class, catégorie)
+SENSORS = [
+    ("temperature", "current_temp", _C, _T, _M, None),
+    ("target_temperature", "target_temp", _C, _T, _M, None),
+    ("humidity", "humidity", PERCENTAGE, SensorDeviceClass.HUMIDITY, _M, None),
+    ("comfort_temp", "comfort_temp", _C, _T, None, None),
+    ("eco_temp", "eco_temp", _C, _T, None, None),
+    ("antifreeze_temp", "antifreeze_temp", _C, _T, None, None),
+    # Taux de chauffe
+    ("duty_cycle", "duty_cycle", PERCENTAGE, SensorDeviceClass.POWER_FACTOR, _M, None),
+    # Calculée : taux de chauffe × puissance nominale
+    ("power_consumption", "power_consumption", "W", SensorDeviceClass.POWER, _M, None),
+    ("device_info", "device_info", None, None, None, EntityCategory.DIAGNOSTIC),
+    # Période d'auto-apprentissage de 14 jours
+    ("self_learning_days", "self_learning_days", "d", None, None, None),
+]
+
+
+def _entities(coordinator, api, device, power_overrides=None):
+    entities = [GoodHomeSensor(coordinator, device, *spec) for spec in SENSORS]
+    for entity in entities:
+        entity._power_override = (power_overrides or {}).get(device["id"])
+    return entities
+
+
+async def async_setup_platform(hass, config, async_add_entities, discovery_info=None):
+    """Set up the platform (YAML config)."""
+    coordinator = hass.data[DOMAIN]["coordinator"]
+    api = hass.data[DOMAIN]["api"]
+    async_add_entities(
+        [entity for device in coordinator.data for entity in _entities(coordinator, api, device)]
+    )
+
 
 async def async_setup_entry(hass, entry, async_add_entities):
-    """Set up the GoodHome sensor platform (config entry)."""
-    coordinator = hass.data["goodhome"][entry.entry_id]["coordinator"]
-    
-    devices = coordinator.data
-    entities = []
-    
-    for device in devices:
-        # Temperature sensor
-        entities.append(
-            GoodHomeSensor(
-                coordinator,
-                device,
-                "temperature",
-                "current_temp",
-                UnitOfTemperature.CELSIUS,
-                SensorDeviceClass.TEMPERATURE,
-                SensorStateClass.MEASUREMENT,
-            )
-        )
-        # Target Temperature sensor
-        entities.append(
-            GoodHomeSensor(
-                coordinator,
-                device,
-                "target_temperature",
-                "target_temp",
-                UnitOfTemperature.CELSIUS,
-                SensorDeviceClass.TEMPERATURE,
-                SensorStateClass.MEASUREMENT,
-            )
-        )
-        # Humidity sensor
-        entities.append(
-            GoodHomeSensor(
-                coordinator,
-                device,
-                "humidity",
-                "humidity",
-                PERCENTAGE,
-                SensorDeviceClass.HUMIDITY,
-                SensorStateClass.MEASUREMENT,
-            )
-        )
-        # Comfort Temperature sensor
-        entities.append(
-            GoodHomeSensor(
-                coordinator,
-                device,
-                "comfort_temp",
-                "comfort_temp",
-                UnitOfTemperature.CELSIUS,
-                SensorDeviceClass.TEMPERATURE,
-                None,
-            )
-        )
-        # Eco Temperature sensor
-        entities.append(
-            GoodHomeSensor(
-                coordinator,
-                device,
-                "eco_temp",
-                "eco_temp",
-                UnitOfTemperature.CELSIUS,
-                SensorDeviceClass.TEMPERATURE,
-                None,
-            )
-        )
-        # Antifreeze Temperature sensor
-        entities.append(
-            GoodHomeSensor(
-                coordinator,
-                device,
-                "antifreeze_temp",
-                "antifreeze_temp",
-                UnitOfTemperature.CELSIUS,
-                SensorDeviceClass.TEMPERATURE,
-                None,
-            )
-        )
-        # Duty Cycle sensor (heating power)
-        entities.append(
-            GoodHomeSensor(
-                coordinator,
-                device,
-                "duty_cycle",
-                "duty_cycle",
-                PERCENTAGE,
-                SensorDeviceClass.POWER_FACTOR,
-                SensorStateClass.MEASUREMENT,
-            )
-        )
-        # Power consumption sensor (calculated from duty_cycle and device power)
-        entities.append(
-            GoodHomeSensor(
-                coordinator,
-                device,
-                "power_consumption",
-                "power_consumption",
-                "W",
-                SensorDeviceClass.POWER,
-                SensorStateClass.MEASUREMENT,
-            )
-        )
-        # Device Info sensor (diagnostic)
-        entities.append(
-            GoodHomeSensor(
-                coordinator,
-                device,
-                "device_info",
-                "device_info",
-                None,
-                None,
-                None,
-                EntityCategory.DIAGNOSTIC,
-            )
-        )
+    """Set up the platform (config entry); radiators added later appear on their own."""
+    runtime = hass.data[DOMAIN][entry.entry_id]
+    coordinator, api = runtime["coordinator"], runtime["api"]
+    power_overrides = entry.options.get(CONF_POWER_OVERRIDES)
+    async_add_devices(
+        entry,
+        coordinator,
+        async_add_entities,
+        lambda device: _entities(coordinator, api, device, power_overrides),
+    )
 
-        # Auto-learning progress sensor (14-day learning period)
-        entities.append(
-            GoodHomeSensor(
-                coordinator,
-                device,
-                "self_learning_days",
-                "self_learning_days",
-                "d",
-                None,
-                None,
-            )
-        )
-    
-    power_overrides = entry.options.get(CONF_POWER_OVERRIDES, {})
-    for entity in entities:
-        entity._power_override = power_overrides.get(entity._device_id)
 
-    async_add_entities(entities)
-
-class GoodHomeSensor(CoordinatorEntity, SensorEntity):
+class GoodHomeSensor(GoodHomeDeviceMixin, CoordinatorEntity, SensorEntity):
     """Representation of a GoodHome Sensor."""
 
     # Puissance nominale saisie dans les options (W), None = lue dans le modèle
@@ -316,16 +97,6 @@ class GoodHomeSensor(CoordinatorEntity, SensorEntity):
         self._attr_state_class = state_class
         self._attr_entity_category = entity_category
         
-    @property
-    def device_info(self):
-        """Return device info."""
-        return {
-            "identifiers": {("goodhome", self._device_id)},
-            "name": self._device_name,
-            "manufacturer": "GoodHome",
-            "model": "Thermostat",
-        }
-    
     def _get_device(self):
         """Get device from coordinator data."""
         for device in self.coordinator.data:

@@ -15,40 +15,36 @@ from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
-from .const import DEBOUNCE_DELAY
-from .entity import GoodHomeConfirmMixin
+from .const import DEBOUNCE_DELAY, DOMAIN
+from .entity import GoodHomeConfirmMixin, GoodHomeDeviceMixin, async_add_devices
 
 _LOGGER = logging.getLogger(__name__)
 
 PRESET_MANUAL = "manual"
 
+def _entities(coordinator, api, device):
+    return [GoodHomeClimate(coordinator, api, device)]
+
+
 async def async_setup_platform(hass, config, async_add_entities, discovery_info=None):
-    """Set up the GoodHome climate platform (YAML config)."""
-    coordinator = hass.data["goodhome"]["coordinator"]
-    api = hass.data["goodhome"]["api"]
-    
-    devices = coordinator.data
-    entities = []
-    
-    for device in devices:
-        entities.append(GoodHomeClimate(coordinator, api, device))
-    
-    async_add_entities(entities)
+    """Set up the platform (YAML config)."""
+    coordinator = hass.data[DOMAIN]["coordinator"]
+    api = hass.data[DOMAIN]["api"]
+    async_add_entities(
+        [entity for device in coordinator.data for entity in _entities(coordinator, api, device)]
+    )
+
 
 async def async_setup_entry(hass, entry, async_add_entities):
-    """Set up the GoodHome climate platform (config entry)."""
-    coordinator = hass.data["goodhome"][entry.entry_id]["coordinator"]
-    api = hass.data["goodhome"][entry.entry_id]["api"]
-    
-    devices = coordinator.data
-    entities = []
-    
-    for device in devices:
-        entities.append(GoodHomeClimate(coordinator, api, device))
-    
-    async_add_entities(entities)
+    """Set up the platform (config entry); radiators added later appear on their own."""
+    runtime = hass.data[DOMAIN][entry.entry_id]
+    coordinator, api = runtime["coordinator"], runtime["api"]
+    async_add_devices(
+        entry, coordinator, async_add_entities, lambda device: _entities(coordinator, api, device)
+    )
 
-class GoodHomeClimate(GoodHomeConfirmMixin, CoordinatorEntity, ClimateEntity):
+
+class GoodHomeClimate(GoodHomeDeviceMixin, GoodHomeConfirmMixin, CoordinatorEntity, ClimateEntity):
     """Representation of a GoodHome Climate device."""
     
     _attr_temperature_unit = UnitOfTemperature.CELSIUS
@@ -73,16 +69,6 @@ class GoodHomeClimate(GoodHomeConfirmMixin, CoordinatorEntity, ClimateEntity):
         self._pending_hvac_mode = None
         self._pending_preset_mode = None
         
-    @property
-    def device_info(self):
-        """Return device info."""
-        return {
-            "identifiers": {("goodhome", self._device_id)},
-            "name": self._attr_name,
-            "manufacturer": "GoodHome",
-            "model": "Thermostat",
-        }
-    
     @property
     def available(self):
         """Return True if entity is available."""

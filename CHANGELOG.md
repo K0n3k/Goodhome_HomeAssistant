@@ -14,6 +14,8 @@ et ce projet adhère au [Semantic Versioning](https://semver.org/lang/fr/).
 - ⚙️ Options : intervalle d'actualisation (30 s à 1 h) et puissance nominale par radiateur pour le capteur de consommation
 - 🌐 Les modes du select sont traduits selon la langue de Home Assistant
 - 🩺 Téléchargement des diagnostics, sans email, mot de passe ni jetons
+- 🏷️ La page de chaque radiateur affiche son modèle et ses versions firmware et matériel (mises à jour quand le firmware change)
+- ➕ Un radiateur ajouté dans l'application GoodHome apparaît sans recharger l'intégration ; un radiateur retiré du compte peut être supprimé depuis sa page
 - 🔐 Reconnexion après un changement de mot de passe GoodHome : Home Assistant demande le nouveau mot de passe au lieu d'obliger à supprimer et réajouter l'intégration (entités et réglages conservés)
 
 ### Sécurité
