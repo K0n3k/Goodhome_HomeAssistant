@@ -13,7 +13,7 @@ A complete Home Assistant integration for **GoodHome** connected radiators (a Ki
 - ✅ **Sensor** - Temperature, humidity, power, consumption, learning days
 - ✅ **Binary Sensor** - Connectivity, problems, self-learning
 - ✅ **Switch** - Open window detection, presence, self-learning, manual mode
-- ✅ **Select** - targetMode selection (13 modes)
+- ✅ **Select** - targetMode selection (14 modes)
 - ✅ **Number** - Comfort, eco and frost protection temperatures
 
 ### Highlights
@@ -124,7 +124,7 @@ A radiator added in the GoodHome app shows up on its own at the next refresh, wi
 - `switch.xxx_manual_mode` - Manual mode (noprog)
 
 ### Select
-- `select.xxx_target_mode` - Operating mode (13 modes, see below)
+- `select.xxx_target_mode` - Operating mode (14 modes, see below)
 
 ### Number (configuration)
 - `number.xxx_comfort_temperature` - Comfort temperature (7-30 °C, 0.5 °C steps)
@@ -135,7 +135,7 @@ Extra entity attributes stay available in templates but are no longer recorded i
 
 ## 🎯 targetMode modes
 
-The `select.xxx_target_mode` entity gives fine control over the radiator with its 13 modes.
+The `select.xxx_target_mode` entity gives fine control over the radiator with its 14 modes.
 
 The UI shows the mode name in the Home Assistant language. In automations and scripts, use the **Option** column (the same in every language):
 
@@ -161,7 +161,10 @@ data:
 | **Auto eco (absence)** | `eco_auto_absence` | **30** | **Automatic eco after 20+ min without presence** |
 | Auto comfort | `auto_comfort` | 60 | Auto mode, presence period |
 | Auto eco | `auto_eco` | 61 | Auto mode, absence period |
+| Auto frost protection | `auto_frost` | 4 | Auto mode, energy-saving period at the frost protection temperature ² |
 | Manual | `manual` | 70 | Manual mode (recent firmware) |
+
+² Set by the radiator's schedule (the GoodHome app shows "Energy-saving period"): it shows up in the selector, but cannot be selected. The thermostat shows it as **Auto** with the **Eco** preset and `eco_reason: schedule`.
 
 ⚠️ Up to version 1.0.0, the options were French labels (`Forcé Confort`…). Automations that use them must switch to the identifiers above.
 

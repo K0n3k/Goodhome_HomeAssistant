@@ -60,6 +60,7 @@ and this project follows [Semantic Versioning](https://semver.org/).
 - 🐛 Setting a temperature and then picking a mode within 3 s: the delayed temperature landed afterwards and undid the new mode. The thermostat, the mode selector and the manual mode switch now cancel each other's pending commands and display (the newest command wins), instead of showing a stale value for up to 40 s
 - 🐛 A slow GoodHome cloud could hold a command or a refresh for minutes (several chained requests, each waiting in line); each call now gives up after 30 s
 - 🐛 A radiator reported as `"0"` (string) by the cloud was shown online, and "self-learning improving" as on
+- 🐛 Mode 4 (energy-saving period of the schedule at the frost protection temperature) was unknown: the mode selector showed "unknown" and the thermostat "Manual". It is now `auto_frost` (read-only), and the thermostat shows Auto with the Eco preset
 - 🔧 Command confirmation checks every 10 s (4 times) instead of every 5 s (8 times): HA does not refresh more often than every 10 s on request
 - 🔧 `hacs.json`: removed the obsolete `domains` key, added the minimum HA version
 

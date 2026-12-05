@@ -113,6 +113,19 @@ async def test_climate_eco_after_absence_is_eco_preset(
     assert state.attributes["eco_reason"] == "absence"
 
 
+async def test_climate_schedule_frost_is_auto_eco(
+    hass: HomeAssistant, loaded: FakeGoodHomeAPI
+) -> None:
+    """targetMode 4: the schedule's energy-saving period at the frost temperature."""
+    climate = entity_id(hass, "climate", "goodhome_climate_d1")
+    loaded.devices[0]["state"].update(targetMode=4, targetTemp=7, noprog=False)
+    await hass.config_entries.async_entries(DOMAIN)[0].runtime_data.coordinator.async_refresh()
+    state = hass.states.get(climate)
+    assert state.state == HVACMode.AUTO
+    assert state.attributes["preset_mode"] == "eco"
+    assert state.attributes["eco_reason"] == "schedule"
+
+
 async def refresh(hass: HomeAssistant) -> None:
     await hass.config_entries.async_entries(DOMAIN)[0].runtime_data.coordinator.async_refresh()
 
@@ -145,6 +158,7 @@ async def test_climate_auto_returns_to_the_schedule(hass: HomeAssistant, loaded:
         ("1", 9, HVACMode.HEAT),
         (False, 3, HVACMode.OFF),  # frost protection, whatever noprog says
         (None, 60, HVACMode.AUTO),  # without noprog: inferred from the mode
+        (None, 4, HVACMode.AUTO),  # schedule, energy-saving period at frost temperature
         (None, 9, HVACMode.HEAT),
         (None, 0, HVACMode.HEAT),  # 0 is no longer taken for OFF
     ],
@@ -221,6 +235,22 @@ async def test_select_rejects_old_french_labels(hass: HomeAssistant, loaded: Fak
     with pytest.raises(Exception):
         await call(hass, "select", "select_option", select, option="Forcé Confort")
     loaded.set_parameter.assert_not_called()
+
+
+async def test_select_shows_schedule_frost_but_does_not_send_it(
+    hass: HomeAssistant, loaded: FakeGoodHomeAPI
+) -> None:
+    select = entity_id(hass, "select", "goodhome_target_mode_d1")
+    loaded.devices[0]["state"]["targetMode"] = 4
+    await hass.config_entries.async_entries(DOMAIN)[0].runtime_data.coordinator.async_refresh()
+    assert hass.states.get(select).state == "auto_frost"
+
+    loaded.devices[0]["state"]["targetMode"] = 9
+    await hass.config_entries.async_entries(DOMAIN)[0].runtime_data.coordinator.async_refresh()
+    with pytest.raises(HomeAssistantError):
+        await call(hass, "select", "select_option", select, option="auto_frost")
+    loaded.set_parameter.assert_not_called()
+    assert hass.states.get(select).state == "forced_comfort"
 
 
 async def test_select_unknown_mode_is_unknown(hass: HomeAssistant, loaded: FakeGoodHomeAPI) -> None:
