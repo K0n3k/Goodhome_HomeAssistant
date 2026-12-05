@@ -51,6 +51,7 @@ class GoodHomeClimate(GoodHomeConfirmMixin, GoodHomeEntity, ClimateEntity):
     """Representation of a GoodHome Climate device."""
 
     _attr_translation_key = "thermostat"
+    _controls_mode = True
     # Kept in the state (templates) but out of the history: the database
     # recorded these values, already available elsewhere, on every refresh.
     _unrecorded_attributes = frozenset({
@@ -133,7 +134,7 @@ class GoodHomeClimate(GoodHomeConfirmMixin, GoodHomeEntity, ClimateEntity):
             return None
         state = device["state"]
         target_mode = state.get("targetMode")
-        if target_mode == 3:  # Hors-gel manuel
+        if target_mode == 3:  # Manual frost protection
             return HVACMode.OFF
         manual = as_bool(state.get("noprog"))
         if manual is None:
@@ -256,6 +257,8 @@ class GoodHomeClimate(GoodHomeConfirmMixin, GoodHomeEntity, ClimateEntity):
         if self._debounce_task is not None:
             self._debounce_task.cancel()
         self._async_cancel_confirmation()
+        # The override (targetMode 8) also changes the mode shown elsewhere
+        self._async_announce_mode_command()
 
         # Show the new value right away
         # (keeping the mode requested in the same call, if any)
@@ -317,6 +320,15 @@ class GoodHomeClimate(GoodHomeConfirmMixin, GoodHomeEntity, ClimateEntity):
             self._debounce_task.cancel()
             self._debounce_task = None
         self._async_cancel_confirmation()
+        self._async_announce_mode_command()
+
+    def _async_drop_pending(self) -> None:
+        # A temperature still waiting for its debounce would land after the
+        # other entity's mode and undo it (it sends targetMode 8): drop it too.
+        if self._debounce_task is not None:
+            self._debounce_task.cancel()
+            self._debounce_task = None
+        self._set_pending()
 
     async def async_set_hvac_mode(self, hvac_mode: HVACMode):
         """Set new target hvac mode."""

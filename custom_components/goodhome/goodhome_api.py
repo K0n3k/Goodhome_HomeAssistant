@@ -16,6 +16,10 @@ _LOGGER = logging.getLogger(__name__)
 BASE_URL = "https://shkf02.goodhome.com"
 USER_AGENT = "GoodHome/2010301 CFNetwork/3826.600.41 Darwin/24.6.0"
 REQUEST_TIMEOUT = 10
+# One call can chain several requests (token refresh, handshake, keep-alive,
+# retry) and wait for the lock: cap the whole thing so a slow cloud can't
+# hold a command for minutes.
+OPERATION_TIMEOUT = 30
 TOKEN_LIFETIME = 86400  # Tokens expire after 24 h
 TOKEN_REFRESH_MARGIN = 3600  # Refresh 1 h before expiry
 
@@ -158,8 +162,13 @@ class GoodHomeAPI:
         Raises GoodHomeAuthError if the credentials are rejected and
         GoodHomeConnectionError if the cloud can't be reached.
         """
-        async with self._lock:
-            await self._login_locked()
+        try:
+            async with asyncio.timeout(OPERATION_TIMEOUT), self._lock:
+                await self._login_locked()
+        except TimeoutError as err:
+            raise GoodHomeConnectionError(
+                f"GoodHome did not answer the login within {OPERATION_TIMEOUT}s"
+            ) from err
         return True
 
     async def _login_locked(self) -> None:
@@ -267,32 +276,41 @@ class GoodHomeAPI:
 
     async def _get_cached(self, cache_key: str, url: str, parse: Callable[[Any], Any]) -> Any:
         """GET with ETag / Last-Modified support (HTTP 304)."""
-        async with self._lock:
-            conditional = {}
-            if cache_key in self._cache:
-                if cache_key in self._etags:
-                    conditional["If-None-Match"] = self._etags[cache_key]
-                if cache_key in self._last_modified:
-                    conditional["If-Modified-Since"] = self._last_modified[cache_key]
+        try:
+            async with asyncio.timeout(OPERATION_TIMEOUT), self._lock:
+                return await self._get_cached_locked(cache_key, url, parse)
+        except TimeoutError as err:
+            raise GoodHomeConnectionError(
+                f"GoodHome did not answer within {OPERATION_TIMEOUT}s"
+            ) from err
 
-            response = await self._request_locked("GET", url, extra_headers=conditional)
+    async def _get_cached_locked(self, cache_key: str, url: str, parse: Callable[[Any], Any]) -> Any:
+        """Body of _get_cached, run under the lock."""
+        conditional = {}
+        if cache_key in self._cache:
+            if cache_key in self._etags:
+                conditional["If-None-Match"] = self._etags[cache_key]
+            if cache_key in self._last_modified:
+                conditional["If-Modified-Since"] = self._last_modified[cache_key]
 
-            if response.status == 304 and cache_key in self._cache:
-                return self._cache[cache_key]
-            if not response.ok:
-                raise GoodHomeConnectionError(f"GET {url} failed (HTTP {response.status})")
+        response = await self._request_locked("GET", url, extra_headers=conditional)
 
-            try:
-                result = parse(response.json())
-            except (ValueError, AttributeError, TypeError) as err:
-                raise GoodHomeConnectionError(f"Invalid JSON from {url}") from err
+        if response.status == 304 and cache_key in self._cache:
+            return self._cache[cache_key]
+        if not response.ok:
+            raise GoodHomeConnectionError(f"GET {url} failed (HTTP {response.status})")
 
-            if "ETag" in response.headers:
-                self._etags[cache_key] = response.headers["ETag"]
-            if "Last-Modified" in response.headers:
-                self._last_modified[cache_key] = response.headers["Last-Modified"]
-            self._cache[cache_key] = result
-            return result
+        try:
+            result = parse(response.json())
+        except (ValueError, AttributeError, TypeError) as err:
+            raise GoodHomeConnectionError(f"Invalid JSON from {url}") from err
+
+        if "ETag" in response.headers:
+            self._etags[cache_key] = response.headers["ETag"]
+        if "Last-Modified" in response.headers:
+            self._last_modified[cache_key] = response.headers["Last-Modified"]
+        self._cache[cache_key] = result
+        return result
 
     def _invalidate_cache(self, device_id=None) -> None:
         """Invalidate cache for a device or all devices."""
@@ -343,16 +361,27 @@ class GoodHomeAPI:
     async def _patch_state(self, device_id, parameters: dict) -> bool:
         """PATCH device parameters. Returns True on success."""
         url = f"{BASE_URL}/v1/devices/{device_id}/state"
-        async with self._lock:
-            try:
-                response = await self._request_locked("PATCH", url, json={"parameters": parameters})
-            except GoodHomeError as err:
-                _LOGGER.error("Failed to set %s on device %s: %s", parameters, device_id, err)
-                return False
-            finally:
-                # Polling reads the devices_<user> list, not device_<id>:
-                # drop everything so the next refresh sees the new state.
-                self._invalidate_cache()
+        try:
+            async with asyncio.timeout(OPERATION_TIMEOUT), self._lock:
+                try:
+                    response = await self._request_locked(
+                        "PATCH", url, json={"parameters": parameters}
+                    )
+                finally:
+                    # Polling reads the devices_<user> list, not device_<id>:
+                    # drop everything so the next refresh sees the new state.
+                    self._invalidate_cache()
+        except TimeoutError:
+            _LOGGER.error(
+                "Failed to set %s on device %s: no answer within %ss",
+                parameters,
+                device_id,
+                OPERATION_TIMEOUT,
+            )
+            return False
+        except GoodHomeError as err:
+            _LOGGER.error("Failed to set %s on device %s: %s", parameters, device_id, err)
+            return False
 
         if not response.ok:
             _LOGGER.error(

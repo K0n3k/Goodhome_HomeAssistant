@@ -265,3 +265,37 @@ async def test_redirected_requests_are_refused(script) -> None:
 async def test_redirected_command_reports_failure() -> None:
     api = make_api({"socket.io": [SOCKET], "/state": [Resp(302)]}, logged_in=True)
     assert await api.set_parameter("d1", "window", True) is False
+
+
+class HangingResp(Resp):
+    """A cloud that accepts the connection and never answers."""
+
+    async def __aenter__(self):
+        await asyncio.sleep(3600)
+
+
+@pytest.fixture
+def short_deadline(monkeypatch):
+    monkeypatch.setattr("custom_components.goodhome.goodhome_api.OPERATION_TIMEOUT", 0.05, raising=False)
+
+
+async def test_slow_cloud_poll_gives_up(short_deadline) -> None:
+    api = make_api({"socket.io": [HangingResp(200)]}, logged_in=True)
+    with pytest.raises(GoodHomeConnectionError):
+        await asyncio.wait_for(api.get_devices(), 2)
+
+
+async def test_slow_cloud_login_gives_up(short_deadline) -> None:
+    api = make_api({"/v1/auth/login": [HangingResp(200)]})
+    with pytest.raises(GoodHomeConnectionError):
+        await asyncio.wait_for(api.login(), 2)
+
+
+async def test_command_behind_a_stuck_call_gives_up(short_deadline) -> None:
+    """A command waiting for the lock counts against its own deadline."""
+    api = make_api({"socket.io": [HangingResp(200)], "/state": [Resp(200, {})]}, logged_in=True)
+    poll = asyncio.ensure_future(api.get_devices())
+    await asyncio.sleep(0)  # the poll takes the lock
+    assert await asyncio.wait_for(api.set_mode("d1", 9), 1) is False
+    with pytest.raises(GoodHomeConnectionError):
+        await asyncio.wait_for(poll, 2)

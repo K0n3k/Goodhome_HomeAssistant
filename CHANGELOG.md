@@ -57,6 +57,9 @@ and this project follows [Semantic Versioning](https://semver.org/).
 - 🐛 A login answer without a token asked for a new password; it is now treated as a temporary cloud failure
 - 🐛 An unreadable answer (invalid encoding) was not handled
 - 🐛 After a command, the next refresh reads the full radiator list again instead of relying on the cache
+- 🐛 Setting a temperature and then picking a mode within 3 s: the delayed temperature landed afterwards and undid the new mode. The thermostat, the mode selector and the manual mode switch now cancel each other's pending commands and display (the newest command wins), instead of showing a stale value for up to 40 s
+- 🐛 A slow GoodHome cloud could hold a command or a refresh for minutes (several chained requests, each waiting in line); each call now gives up after 30 s
+- 🐛 A radiator reported as `"0"` (string) by the cloud was shown online, and "self-learning improving" as on
 - 🔧 Command confirmation checks every 10 s (4 times) instead of every 5 s (8 times): HA does not refresh more often than every 10 s on request
 - 🔧 `hacs.json`: removed the obsolete `domains` key, added the minimum HA version
 

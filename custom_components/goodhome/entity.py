@@ -9,6 +9,7 @@ from collections.abc import Callable, Iterable
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import callback
 from homeassistant.helpers.device_registry import DeviceInfo
+from homeassistant.helpers.dispatcher import async_dispatcher_connect, async_dispatcher_send
 from homeassistant.helpers.entity import Entity
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity, DataUpdateCoordinator
@@ -29,6 +30,36 @@ class GoodHomeConfirmMixin:
     """
 
     _confirm_task: asyncio.Task | None = None
+    # The thermostat, the mode selector and the manual mode switch all drive
+    # the radiator's mode. When one sends a command, the others drop what
+    # they still show or are about to send: the newest command wins.
+    _controls_mode = False
+
+    def _mode_signal(self) -> str:
+        return f"{DOMAIN}_mode_command_{self._device_id}"
+
+    async def async_added_to_hass(self) -> None:
+        await super().async_added_to_hass()
+        if self._controls_mode:
+            self.async_on_remove(
+                async_dispatcher_connect(self.hass, self._mode_signal(), self._async_mode_changed_elsewhere)
+            )
+
+    @callback
+    def _async_announce_mode_command(self) -> None:
+        """Tell the radiator's other mode entities that this one sent a command."""
+        async_dispatcher_send(self.hass, self._mode_signal(), self)
+
+    @callback
+    def _async_mode_changed_elsewhere(self, sender) -> None:
+        if sender is self:
+            return
+        self._async_cancel_confirmation()
+        self._async_drop_pending()
+        self.async_write_ha_state()
+
+    def _async_drop_pending(self) -> None:
+        """Forget the optimistic state (and pending commands) of this entity."""
 
     def _async_cancel_confirmation(self) -> None:
         if self._confirm_task is not None and not self._confirm_task.done():
@@ -130,7 +161,8 @@ class GoodHomeEntity(CoordinatorEntity):
         if not super().available:
             return False
         device = self._get_device()
-        return bool(device and device.get("connected", False))
+        # as_bool: the cloud may send "0", which bool() would read as online
+        return bool(device) and as_bool(device.get("connected")) is True
 
     @property
     def device_info(self) -> DeviceInfo:
