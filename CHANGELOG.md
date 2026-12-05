@@ -68,6 +68,7 @@ and this project follows [Semantic Versioning](https://semver.org/).
 ### Technical
 - Asynchronous API client (aiohttp, one shared cookie-less session, like the original client) instead of `requests` in a thread: no more blocked thread per call
 - The coordinator receives its config entry explicitly, as HA 2026.8 requires
+- The thermostat provides the `native_*` temperature members of HA 2026.11 (the old names stop working in 2027.11) and keeps the old ones for older versions: no more deprecation warnings in the log
 - Runtime data in `entry.runtime_data` instead of `hass.data`
 - One base class for all entities and a single setup path
 

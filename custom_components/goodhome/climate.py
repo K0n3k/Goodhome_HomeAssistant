@@ -62,6 +62,11 @@ class GoodHomeClimate(GoodHomeConfirmMixin, GoodHomeEntity, ClimateEntity):
         "window_timeout", "fault_system", "temperature_range", "temperature_color",
     })
     
+    # Home Assistant 2026.12 renamed the temperature members to native_*, and
+    # drops the old names in 2027.11. Both are set: a class that provides the
+    # native names gets no deprecation warning, and older versions (down to the
+    # minimum in hacs.json) only know the old names. Values are in °C either way.
+    _attr_native_temperature_unit = UnitOfTemperature.CELSIUS
     _attr_temperature_unit = UnitOfTemperature.CELSIUS
     _attr_supported_features = (
         ClimateEntityFeature.TARGET_TEMPERATURE
@@ -89,12 +94,14 @@ class GoodHomeClimate(GoodHomeConfirmMixin, GoodHomeEntity, ClimateEntity):
     
     
     @property
-    def current_temperature(self):
+    def native_current_temperature(self):
         """Return the current temperature."""
         device = self._get_device()
         if device and device.get("state"):
             return device["state"].get("currentTemp")
         return None
+
+    current_temperature = native_current_temperature  # before HA 2026.12
     
     @property
     def current_humidity(self):
@@ -107,16 +114,18 @@ class GoodHomeClimate(GoodHomeConfirmMixin, GoodHomeEntity, ClimateEntity):
         return None
     
     @property
-    def target_temperature(self):
+    def native_target_temperature(self):
         """Return the temperature we try to reach."""
         # Show a pending temperature right away
         if self._pending_temperature is not None:
             return self._pending_temperature
-        
+
         device = self._get_device()
         if device and device.get("state"):
             return device["state"].get("targetTemp")
         return None
+
+    target_temperature = native_target_temperature  # before HA 2026.12
     
     @property
     def hvac_mode(self):
