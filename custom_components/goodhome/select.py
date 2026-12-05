@@ -16,6 +16,7 @@ TARGET_MODES = {
     "manual_comfort": 1,     # Manual, comfort temperature
     "manual_eco": 2,         # Manual, eco temperature
     "manual_frost": 3,       # Manual, frost protection temperature
+    "auto_frost": 4,         # Schedule, energy-saving period at the frost protection temperature
     "long_absence": 5,       # Long absence (holidayTimeout)
     "override": 8,           # Manual, override temperature
     "forced_comfort": 9,     # Forced comfort (then back to auto)
@@ -26,6 +27,9 @@ TARGET_MODES = {
     "auto_eco": 61,          # Auto mode, absence period
     "manual": 70,            # Manual (recent firmware)
 }
+
+# Set by the radiator's schedule: shown, but GoodHome is not asked to switch to them
+READ_ONLY_MODES = frozenset({"auto_frost"})
 
 # Reverse mapping, for reading
 TARGET_MODES_REVERSE = {v: k for k, v in TARGET_MODES.items()}
@@ -43,6 +47,7 @@ TARGET_MODE_OPTIONS = [
     "eco_auto_absence",
     "auto_comfort",
     "auto_eco",
+    "auto_frost",
     "short_absence",
     "long_absence",
 ]
@@ -101,6 +106,10 @@ class GoodHomeTargetModeSelect(GoodHomeConfirmMixin, GoodHomeEntity, SelectEntit
         """Change the selected option."""
         if option not in TARGET_MODES:
             raise HomeAssistantError(f"Unknown GoodHome target mode: {option}")
+        if option in READ_ONLY_MODES:
+            raise HomeAssistantError(
+                f"GoodHome target mode {option} is set by the radiator's schedule and cannot be selected"
+            )
 
         mode_value = TARGET_MODES[option]
 

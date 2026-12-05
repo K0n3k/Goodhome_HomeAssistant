@@ -25,7 +25,7 @@ PRESET_MANUAL = "manual"
 PRESET_MODES = [PRESET_COMFORT, PRESET_ECO, PRESET_MANUAL, PRESET_AWAY]
 
 # Schedule modes (used when the cloud does not send noprog)
-SCHEDULE_TARGET_MODES = (30, 60, 61)
+SCHEDULE_TARGET_MODES = (4, 30, 60, 61)
 
 # As in ESPHome_GoodHome: noprog (manual mode) picks between HEAT and AUTO,
 # targetMode 3 (frost protection) is OFF, and targetMode 0 hands back to the schedule.
@@ -165,7 +165,7 @@ class GoodHomeClimate(GoodHomeConfirmMixin, GoodHomeEntity, ClimateEntity):
             # Reverse mapping, as in ESPHome_GoodHome
             if mode in [9, 60]:  # Forced comfort or auto comfort
                 return PRESET_COMFORT
-            elif mode in [10, 30, 61]:  # Forced eco, auto eco after absence, or auto eco
+            elif mode in [4, 10, 30, 61]:  # Schedule frost, forced eco, auto eco after absence, auto eco
                 return PRESET_ECO
             elif mode in [1, 2, 3, 8, 70]:  # Manual modes
                 return PRESET_MANUAL
@@ -202,8 +202,8 @@ class GoodHomeClimate(GoodHomeConfirmMixin, GoodHomeEntity, ClimateEntity):
                 eco_reason = "manual"  # Manual eco
             elif target_mode == 30:
                 eco_reason = "absence"  # Automatic eco after 20+ min without presence
-            elif target_mode == 61:
-                eco_reason = "schedule"  # Eco period of the schedule
+            elif target_mode in (4, 61):
+                eco_reason = "schedule"  # Energy-saving period of the schedule (frost or eco)
             
             return {
                 "humidity": state.get("humidity"),
