@@ -4,58 +4,58 @@
 ![Version](https://img.shields.io/badge/version-2.0.0-blue.svg)
 ![Home Assistant](https://img.shields.io/badge/Home%20Assistant-2024.11+-brightgreen.svg)
 
-Intégration Home Assistant complète pour les radiateurs connectés **GoodHome** (marque Kingfisher - Castorama/Brico Dépôt).
+A complete Home Assistant integration for **GoodHome** connected radiators (a Kingfisher brand, sold by Castorama and Brico Dépôt).
 
-## 📋 Fonctionnalités
+## 📋 Features
 
-### Plateformes supportées
-- ✅ **Climate** - Contrôle complet du thermostat avec attribut `eco_reason`
-- ✅ **Sensor** - Température, humidité, puissance, consommation, jours d'apprentissage
-- ✅ **Binary Sensor** - Connectivité, problèmes, auto-apprentissage
-- ✅ **Switch** - Détection fenêtre ouverte, présence, auto-apprentissage, mode manuel
-- ✅ **Select** - Sélection des modes targetMode (13 modes disponibles)
-- ✅ **Number** - Réglage des températures confort, éco et hors-gel
+### Supported platforms
+- ✅ **Climate** - Full thermostat control, with an `eco_reason` attribute
+- ✅ **Sensor** - Temperature, humidity, power, consumption, learning days
+- ✅ **Binary Sensor** - Connectivity, problems, self-learning
+- ✅ **Switch** - Open window detection, presence, self-learning, manual mode
+- ✅ **Select** - targetMode selection (13 modes)
+- ✅ **Number** - Comfort, eco and frost protection temperatures
 
-### Caractéristiques principales
-- 🔐 Authentification par email/password avec refresh token automatique
-- 🚀 Cache HTTP 304 Not Modified pour optimiser les performances
-- 🔄 État optimiste avec polling de confirmation (40s max)
-- 🌐 Support complet de l'API GoodHome officielle
-- 🎯 100% compatible avec le projet ESPHome_GoodHome
-- 🇫🇷🇬🇧 Interface multilingue (français et anglais)
-- ⚙️ Configuration via interface utilisateur (config flow)
-- 📊 Calcul automatique de la consommation électrique
-- 🎓 Suivi de la période d'apprentissage (14 jours)
-- 🏠 Détection automatique d'absence avec mode éco
+### Highlights
+- 🔐 Email/password login with automatic token refresh
+- 🚀 HTTP 304 Not Modified cache for faster polling
+- 🔄 Optimistic state with confirmation polling (40 s max)
+- 🌐 Uses the official GoodHome cloud API
+- 🎯 Same mode codes and mode logic as the [ESPHome_GoodHome](https://github.com/Benichou34/ESPHome_GoodHome) project
+- 🇫🇷🇬🇧 Interface in English and French, following each user's Home Assistant language
+- ⚙️ Set up from the UI (config flow)
+- 📊 Power consumption computed automatically
+- 🎓 Tracks the 14-day self-learning period
+- 🏠 Automatic absence detection with eco mode
 
 ## 📦 Installation
 
-### Pré-requis
+### Prerequisites
 
-⚠️ **Important** : Avant d'installer cette intégration, votre radiateur GoodHome doit être connecté au cloud GoodHome. Cette opération se fait depuis l'application mobile officielle **GoodHome** (disponible sur Android et iOS).
+⚠️ **Important**: before installing this integration, your GoodHome radiator must be connected to the GoodHome cloud. This is done in the official **GoodHome** mobile app (Android and iOS).
 
-### Via HACS (recommandé)
+### With HACS (recommended)
 
 [![Open your Home Assistant instance and open a repository inside the Home Assistant Community Store.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=K0n3k&repository=Goodhome_HomeAssistant&category=integration)
 
-### Installation manuelle
+### Manual installation
 
-1. Copiez le dossier `custom_components/goodhome` dans votre dossier `custom_components` de Home Assistant
-2. Redémarrez Home Assistant
+1. Copy the `custom_components/goodhome` folder into the `custom_components` folder of Home Assistant
+2. Restart Home Assistant
 
 ## ⚙️ Configuration
 
-### Via l'interface utilisateur (recommandé)
+### From the UI (recommended)
 
-1. Allez dans **Paramètres** → **Appareils et services**
-2. Cliquez sur **Ajouter une intégration**
-3. Recherchez **GoodHome**
-4. Entrez vos identifiants GoodHome (email et mot de passe)
-5. Vos thermostats apparaîtront automatiquement !
+1. Go to **Settings** → **Devices & services**
+2. Click **Add integration**
+3. Search for **GoodHome**
+4. Enter your GoodHome credentials (email and password)
+5. Your thermostats show up automatically
 
-### Ancienne configuration YAML
+### Old YAML configuration
 
-La configuration par `configuration.yaml` n'est plus utilisée. Si vous aviez :
+`configuration.yaml` is no longer used. If you had:
 
 ```yaml
 goodhome:
@@ -63,80 +63,81 @@ goodhome:
   password: !secret goodhome_password
 ```
 
-le compte est importé automatiquement au démarrage dans **Paramètres** → **Appareils et services**, avec ses options, la reconnexion après changement de mot de passe et la détection des nouveaux radiateurs. Une notification dans **Paramètres** → **Réparations** vous invite ensuite à retirer la section `goodhome:` puis à redémarrer.
+the account is imported automatically at startup into **Settings** → **Devices & services**, with its options, re-login after a password change and detection of new radiators. A notification in **Settings** → **Repairs** then asks you to remove the `goodhome:` section and restart.
 
-Une configuration avec `user_id` et `token` ne peut pas être importée (pas de mot de passe) : ajoutez l'intégration depuis l'interface.
+A configuration with `user_id` and `token` cannot be imported (there is no password): add the integration from the UI.
 
 ### Options
 
-Dans **Paramètres** → **Appareils et services** → **GoodHome** → **Configurer** :
+In **Settings** → **Devices & services** → **GoodHome** → **Configure**:
 
-- **Intervalle d'actualisation** : fréquence d'interrogation du cloud GoodHome, de 30 s à 1 h (60 s par défaut).
-- **Puissance des radiateurs** : puissance nominale d'un radiateur, utilisée par le capteur de consommation. Utile quand le nom du modèle n'indique pas la puissance. Mettez 0 pour revenir à la valeur du modèle.
+- **Update interval**: how often the GoodHome cloud is polled, from 30 s to 1 h (60 s by default).
+- **Radiator power**: rated power of a radiator, used by the consumption sensor. Useful when the model name does not include the power. Set 0 to go back to the model's value.
 
-L'intégration se recharge automatiquement après un changement d'option.
+The integration reloads automatically after an option change.
 
-## 📱 Entités créées
+## 📱 Entities
 
-Pour chaque thermostat GoodHome, les entités suivantes sont créées. Elles sont regroupées sur la page de l'appareil, qui affiche aussi le modèle (ex. `DLRIRFH1800`) et les versions firmware / matériel.
+Each GoodHome thermostat gets the entities below. They are grouped on the device page, which also shows the model (e.g. `DLRIRFH1800`) and the firmware and hardware versions.
 
-Un radiateur ajouté dans l'application GoodHome apparaît tout seul à l'actualisation suivante, sans recharger l'intégration.
+A radiator added in the GoodHome app shows up on its own at the next refresh, without reloading the integration.
 
 ### Climate
-- `climate.xxx` - Contrôle du thermostat
-  - Température cible
-  - Modes HVAC :
-    - **Auto** : le radiateur suit son planning (mode manuel désactivé)
-    - **Heat** : manuel, température confort
-    - **Off** : hors-gel
-  - Action affichée : **Chauffe** quand le radiateur consomme (taux de chauffe > 0), sinon **Inactif**
-  - Presets (Confort, Éco, Manuel, Absence)
-  - Attributs étendus :
-    - `eco_reason` : `manual` / `absence` / `schedule` / `null`
-    - `self_learning_days` : Progression de l'apprentissage (0-14)
-    - `temperature_range` : `cold` / `medium` / `hot`
-    - `temperature_color` : Code couleur pour l'interface
+- `climate.xxx` - Thermostat control
+  - Target temperature
+  - HVAC modes:
+    - **Auto**: the radiator follows its schedule (manual mode off)
+    - **Heat**: manual, comfort temperature
+    - **Off**: frost protection
+  - `climate.turn_on` goes back to **Auto**, `climate.turn_off` switches to **Off**
+  - Action shown: **Heating** while the radiator draws power (duty cycle > 0), otherwise **Idle**
+  - Presets (Comfort, Eco, Manual, Away)
+  - Extra attributes:
+    - `eco_reason`: `manual` / `absence` / `schedule` / `null`
+    - `self_learning_days`: learning progress (0-14)
+    - `temperature_range`: `cold` / `medium` / `hot`
+    - `temperature_color`: colour code for dashboards
 
 ### Sensors
-- `sensor.xxx_temperature` - Température actuelle
-- `sensor.xxx_target_temperature` - Température cible
-- `sensor.xxx_humidity` - Humidité
-- `sensor.xxx_duty_cycle` - Cycle de chauffe (%)
-- `sensor.xxx_power_consumption` - Consommation électrique calculée (W)
-- `sensor.xxx_comfort_temp` - Température confort ¹
-- `sensor.xxx_eco_temp` - Température éco ¹
-- `sensor.xxx_antifreeze_temp` - Température hors-gel ¹
-- `sensor.xxx_self_learning_days` - Jours d'apprentissage (0-14, diagnostic)
-- `sensor.xxx_device_info` - Informations appareil (diagnostic)
+- `sensor.xxx_temperature` - Current temperature
+- `sensor.xxx_target_temperature` - Target temperature
+- `sensor.xxx_humidity` - Humidity
+- `sensor.xxx_duty_cycle` - Heating duty cycle (%)
+- `sensor.xxx_power_consumption` - Computed power draw (W)
+- `sensor.xxx_comfort_temp` - Comfort temperature ¹
+- `sensor.xxx_eco_temp` - Eco temperature ¹
+- `sensor.xxx_antifreeze_temp` - Frost protection temperature ¹
+- `sensor.xxx_self_learning_days` - Learning days (0-14, diagnostic)
+- `sensor.xxx_device_info` - Device information (diagnostic)
 
-¹ Doublons en lecture seule des entités `number` : désactivés par défaut sur les nouvelles installations (activables dans les paramètres de l'entité).
+¹ Read-only duplicates of the `number` entities: disabled by default on new installs (can be enabled in the entity settings).
 
-### Binary Sensors (diagnostic)
-- `binary_sensor.xxx_connectivity` - État de connexion
-- `binary_sensor.xxx_self_learning_improve` - Amélioration auto-apprentissage
-- `binary_sensor.xxx_problem` - Détection de problème
+### Binary sensors (diagnostic)
+- `binary_sensor.xxx_connectivity` - Connection state
+- `binary_sensor.xxx_self_learning_improve` - Self-learning improving
+- `binary_sensor.xxx_problem` - Problem detected
 
 ### Switches (configuration)
-- `switch.xxx_open_window_detection` - Détection fenêtre ouverte
-- `switch.xxx_presence_sensor` - Détecteur de présence
-- `switch.xxx_self_learning` - Mode auto-apprentissage
-- `switch.xxx_manual_mode` - Mode manuel (noprog)
+- `switch.xxx_open_window_detection` - Open window detection
+- `switch.xxx_presence_sensor` - Presence sensor
+- `switch.xxx_self_learning` - Self-learning mode
+- `switch.xxx_manual_mode` - Manual mode (noprog)
 
 ### Select
-- `select.xxx_target_mode` - Sélection du mode de fonctionnement (13 modes, voir ci-dessous)
+- `select.xxx_target_mode` - Operating mode (13 modes, see below)
 
 ### Number (configuration)
-- `number.xxx_comfort_temperature` - Température confort (7-30°C, pas de 0.5°C)
-- `number.xxx_eco_temperature` - Température éco (7-30°C, pas de 0.5°C)
-- `number.xxx_antifreeze_temperature` - Température hors-gel (7-30°C, pas de 0.5°C)
+- `number.xxx_comfort_temperature` - Comfort temperature (7-30 °C, 0.5 °C steps)
+- `number.xxx_eco_temperature` - Eco temperature (7-30 °C, 0.5 °C steps)
+- `number.xxx_antifreeze_temperature` - Frost protection temperature (7-30 °C, 0.5 °C steps)
 
-Les attributs supplémentaires des entités restent disponibles dans les templates mais ne sont plus enregistrés dans l'historique (ils l'étaient à chaque actualisation, souvent en double), sauf `eco_reason`, `target_mode_value` et `fault_code`.
+Extra entity attributes stay available in templates but are no longer recorded in the history (they used to be, on every refresh and often twice), except `eco_reason`, `target_mode_value` and `fault_code`.
 
-## 🎯 Modes targetMode
+## 🎯 targetMode modes
 
-L'entité `select.xxx_target_mode` permet de contrôler finement le comportement du radiateur avec les 13 modes disponibles.
+The `select.xxx_target_mode` entity gives fine control over the radiator with its 13 modes.
 
-L'interface affiche le nom du mode dans la langue de Home Assistant. Dans les automations et scripts, utilisez la colonne **Option** (identique quelle que soit la langue) :
+The UI shows the mode name in the Home Assistant language. In automations and scripts, use the **Option** column (the same in every language):
 
 ```yaml
 action: select.select_option
@@ -146,105 +147,105 @@ data:
   option: forced_comfort
 ```
 
-| Mode | Option | Valeur | Description |
-|------|--------|--------|-------------|
-| Par défaut | `default` | 0 | Mode provisoire, retour au défaut |
-| Manuel Confort | `manual_comfort` | 1 | Manuel à température confort |
-| Manuel Éco | `manual_eco` | 2 | Manuel à température éco |
-| Manuel Hors-gel | `manual_frost` | 3 | Manuel anti-gel (OFF) |
-| Absence longue | `long_absence` | 5 | Absence longue durée (holidayTimeout) |
-| Override | `override` | 8 | Manuel avec température override |
-| Forcé Confort | `forced_comfort` | 9 | Forcé confort avec retour auto |
-| Forcé Éco | `forced_eco` | 10 | Forcé éco avec retour auto |
-| Absence courte | `short_absence` | 12 | Absence courte (overrideTime) |
-| **Éco auto (absence)** | `eco_auto_absence` | **30** | **Éco automatique après 20+ min sans présence** |
-| Auto Confort | `auto_comfort` | 60 | Mode auto période présence |
-| Auto Éco | `auto_eco` | 61 | Mode auto période absence |
-| Manuel | `manual` | 70 | Mode manuel (mise à jour récente) |
+| Mode | Option | Value | Description |
+|------|--------|-------|-------------|
+| Default | `default` | 0 | Temporary, back to the default mode |
+| Manual comfort | `manual_comfort` | 1 | Manual at comfort temperature |
+| Manual eco | `manual_eco` | 2 | Manual at eco temperature |
+| Manual frost protection | `manual_frost` | 3 | Manual frost protection (Off) |
+| Long absence | `long_absence` | 5 | Long absence (holidayTimeout) |
+| Override | `override` | 8 | Manual with the override temperature |
+| Forced comfort | `forced_comfort` | 9 | Forced comfort, then back to auto |
+| Forced eco | `forced_eco` | 10 | Forced eco, then back to auto |
+| Short absence | `short_absence` | 12 | Short absence (overrideTime) |
+| **Auto eco (absence)** | `eco_auto_absence` | **30** | **Automatic eco after 20+ min without presence** |
+| Auto comfort | `auto_comfort` | 60 | Auto mode, presence period |
+| Auto eco | `auto_eco` | 61 | Auto mode, absence period |
+| Manual | `manual` | 70 | Manual mode (recent firmware) |
 
-⚠️ Jusqu'à la version 1.0.0, les options étaient les libellés français (`Forcé Confort`…). Les automations qui les utilisent doivent passer aux identifiants ci-dessus.
+⚠️ Up to version 1.0.0, the options were French labels (`Forcé Confort`…). Automations that use them must switch to the identifiers above.
 
-### 🆕 Mode 30 - Détection d'absence automatique
+### 🆕 Mode 30 - Automatic absence detection
 
-Le **mode 30** est un mode spécial qui se déclenche automatiquement :
-- 📡 Le radiateur détecte l'absence de présence pendant plus de 20 minutes
-- 🌡️ Il passe automatiquement en température éco pour économiser l'énergie
-- ↩️ Retour automatique au mode normal dès détection de présence
-- 📊 Visible dans l'attribut `eco_reason` du climate : `"absence"`
+**Mode 30** is a special mode that triggers on its own:
+- 📡 The radiator detects no presence for more than 20 minutes
+- 🌡️ It switches to the eco temperature to save energy
+- ↩️ It goes back to the normal mode as soon as presence is detected
+- 📊 Visible in the climate's `eco_reason` attribute: `"absence"`
 
-**Note** : Ce mode n'est pas sélectionnable manuellement, il est géré par le radiateur lui-même.
+**Note**: this mode cannot be selected by hand; the radiator manages it itself.
 
-## 🔌 Compatibilité API
+## 🔌 API compatibility
 
-Cette intégration utilise les mêmes endpoints et headers que l'application GoodHome officielle :
+This integration uses the same endpoints and headers as the official GoodHome app:
 
-- **Socket.io** : `authorization: Bearer {token}`
-- **API v1** : `access-token: {token}` + `if-none-match: {etag}`
-- **Cache HTTP 304** : Optimisation de la bande passante
-- **Paramètres booléens** : Format `true/false` JSON
+- **Socket.io**: `authorization: Bearer {token}`
+- **API v1**: `access-token: {token}` + `if-none-match: {etag}`
+- **HTTP 304 cache**: saves bandwidth
+- **Boolean parameters**: JSON `true/false`
 
-Référence : Compatible avec [ESPHome_GoodHome](https://github.com/Benichou34/ESPHome_GoodHome)
+The mode codes and the HVAC mode logic follow [ESPHome_GoodHome](https://github.com/Benichou34/ESPHome_GoodHome), which documents the radiator's protocol.
 
-## 📊 Performances
+## 📊 Performance
 
-Grâce au cache HTTP 304 Not Modified :
-- **Sans cache** : ~1-2 secondes par requête
-- **Avec cache 304** : ~0.3-0.6 secondes par requête
-- **Gain** : 50-70% de réduction du temps de réponse
+Thanks to the HTTP 304 Not Modified cache:
+- **Without cache**: ~1-2 seconds per request
+- **With the 304 cache**: ~0.3-0.6 seconds per request
+- **Gain**: 50-70% shorter response times
 
-## 🔧 Suivi d'énergie
+## 🔧 Energy tracking
 
-La consommation électrique est maintenant **calculée automatiquement** par le sensor `sensor.xxx_power_consumption` !
+Power draw is **computed automatically** by `sensor.xxx_power_consumption`.
 
-Le calcul utilise :
-- Le **duty_cycle** (pourcentage de chauffe actif)
-- La **puissance nominale** extraite du modèle (ex: DLRIRFH1800 = 1800W), ou celle saisie dans les [options](#options) si le modèle ne l'indique pas
+The computation uses:
+- The **duty_cycle** (share of time the radiator is heating)
+- The **rated power** read from the model name (e.g. DLRIRFH1800 = 1800 W), or the one set in the [options](#options) when the model does not include it
 
-Formule : `Consommation (W) = (duty_cycle / 100) × puissance_nominale`
+Formula: `Power (W) = (duty_cycle / 100) × rated_power`
 
-### Intégration dans le tableau de bord énergie
+### Energy dashboard
 
-Pour suivre l'énergie consommée, créez un sensor d'intégration dans `configuration.yaml` :
+To track energy used, create an integration sensor in `configuration.yaml`:
 
 ```yaml
 sensor:
   - platform: integration
     source: sensor.xxx_power_consumption
-    name: "Chauffage XXX Energy"
+    name: "Heating XXX Energy"
     unit_prefix: k
     round: 2
     method: left
 ```
 
-Ce sensor peut ensuite être ajouté au **tableau de bord énergie** de Home Assistant.
+That sensor can then be added to the Home Assistant **Energy dashboard**.
 
-## 🐛 Dépannage
+## 🐛 Troubleshooting
 
-### Les entités n'apparaissent pas
-1. Vérifiez que l'intégration est bien activée dans **Paramètres** → **Appareils et services**
-2. Consultez les logs : **Paramètres** → **Système** → **Journaux**
-3. Redémarrez Home Assistant
+### Entities do not show up
+1. Check that the integration is enabled in **Settings** → **Devices & services**
+2. Look at the logs: **Settings** → **System** → **Logs**
+3. Restart Home Assistant
 
-### Un radiateur retiré de l'application reste affiché
-Ses entités passent indisponibles. Pour le supprimer de Home Assistant : page de l'appareil → menu **⋮** → **Supprimer**. Ce n'est possible que pour un radiateur qui n'est plus sur le compte GoodHome.
+### A radiator removed from the app is still listed
+Its entities become unavailable. To remove it from Home Assistant: device page → **⋮** menu → **Delete**. This only works for a radiator that is no longer on the GoodHome account.
 
-### Erreur 401 (Unauthorized)
-- Vérifiez vos identifiants GoodHome
-- Le token est automatiquement rafraîchi, attendez 1 minute
+### Error 401 (Unauthorized)
+- Check your GoodHome credentials
+- The token is refreshed automatically; wait a minute
 
-### Mot de passe GoodHome modifié
-Inutile de supprimer l'intégration : Home Assistant affiche une notification **Nouvelle authentification requise**. Cliquez sur **Reconfigurer** dans **Paramètres** → **Appareils et services**, entrez le nouveau mot de passe, et l'intégration se reconnecte en conservant vos entités et leurs réglages.
+### GoodHome password changed
+No need to delete the integration: Home Assistant shows a **Reauthentication required** notification. Click **Reconfigure** in **Settings** → **Devices & services**, enter the new password, and the integration reconnects, keeping your entities and their settings.
 
-### Les modifications ne sont pas prises en compte
-- L'intégration utilise un système optimiste avec polling de confirmation (40 secondes max)
-- Vérifiez la connectivité de vos radiateurs
+### Changes are not applied
+- The integration shows changes optimistically, then confirms them by polling (40 seconds max)
+- Check that your radiators are connected
 
-### Signaler un problème
-Joignez le fichier de diagnostics à votre ticket : **Paramètres** → **Appareils et services** → **GoodHome** → menu **⋮** → **Télécharger les diagnostics**. Email, mot de passe, jetons et identifiants réseau en sont retirés automatiquement ; relisez-le quand même avant de le partager.
+### Reporting a problem
+Attach the diagnostics file to your issue: **Settings** → **Devices & services** → **GoodHome** → **⋮** menu → **Download diagnostics**. Email, password, tokens and network identifiers are removed automatically; still, read it before sharing.
 
 ## 📝 Logs
 
-Pour activer les logs de debug (temporairement) :
+To enable debug logs (temporarily):
 
 ```yaml
 logger:
@@ -253,39 +254,39 @@ logger:
     custom_components.goodhome: debug
 ```
 
-## 🤝 Contribution
+## 🤝 Contributing
 
-Les contributions sont les bienvenues ! N'hésitez pas à :
-- Ouvrir une issue pour signaler un bug
-- Proposer une pull request pour une amélioration
-- Partager vos retours d'expérience
+Contributions are welcome! Feel free to:
+- Open an issue to report a bug
+- Send a pull request with an improvement
+- Share your experience
 
 ### Tests
 
-Les tests utilisent [pytest-homeassistant-custom-component](https://github.com/MatthewFlamm/pytest-homeassistant-custom-component) et tournent sous Linux (comme Home Assistant) :
+The tests use [pytest-homeassistant-custom-component](https://github.com/MatthewFlamm/pytest-homeassistant-custom-component) and run on Linux (like Home Assistant):
 
 ```bash
 pip install -r requirements_test.txt
 pytest
 ```
 
-À chaque push et pull request, GitHub Actions lance les tests, `hassfest` (validation officielle de Home Assistant) et la validation HACS.
+On every push and pull request, GitHub Actions runs the tests, `hassfest` (Home Assistant's official validation) and the HACS validation.
 
-## 📄 Licence
+## 📄 License
 
-Ce projet est sous licence MIT.
+This project is licensed under the MIT license.
 
-## 👏 Remerciements
+## 👏 Thanks
 
-- [ESPHome_GoodHome](https://github.com/Benichou34/ESPHome_GoodHome) pour la documentation de l'API
-- La communauté Home Assistant
+- [ESPHome_GoodHome](https://github.com/Benichou34/ESPHome_GoodHome) for documenting the API
+- The Home Assistant community
 
-## 🔗 Liens utiles
+## 🔗 Useful links
 
-- [Documentation Home Assistant](https://www.home-assistant.io/)
-- [Forum Home Assistant](https://community.home-assistant.io/)
+- [Home Assistant documentation](https://www.home-assistant.io/)
+- [Home Assistant forum](https://community.home-assistant.io/)
 - [GoodHome (Kingfisher)](https://www.kingfisher.com/en/about-us/goodhome.html)
 
 ---
 
-**Développé avec ❤️ pour la communauté Home Assistant**
+**Built with ❤️ for the Home Assistant community**

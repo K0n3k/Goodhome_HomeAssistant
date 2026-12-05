@@ -1,97 +1,97 @@
 # Changelog
 
-Toutes les modifications notables de ce projet seront documentées dans ce fichier.
+All notable changes to this project are documented in this file.
 
-Le format est basé sur [Keep a Changelog](https://keepachangelog.com/fr/1.0.0/),
-et ce projet adhère au [Semantic Versioning](https://semver.org/lang/fr/).
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
+and this project follows [Semantic Versioning](https://semver.org/).
 
 ## [2.0.0] - 2026-12-04
 
-### ⚠️ Changement incompatible
-- Les options de `select.xxx_target_mode` sont désormais des identifiants stables (`forced_comfort`, `auto_eco`…) au lieu des libellés français. L'interface les affiche traduits (français ou anglais), mais les automations qui utilisent `Forcé Confort` & co doivent être mises à jour (voir le tableau du README)
-- La configuration YAML (`goodhome:` dans configuration.yaml) n'est plus utilisée : un compte email / mot de passe est importé automatiquement dans l'interface, et une notification de réparation demande de retirer la section. Une configuration par jeton (`user_id` / `token`) doit être refaite depuis l'interface
-- Home Assistant 2024.11 minimum (au lieu de 2024.1)
+### ⚠️ Breaking changes
+- The options of `select.xxx_target_mode` are now stable identifiers (`forced_comfort`, `auto_eco`…) instead of French labels. The UI shows them translated (English or French), but automations that use `Forcé Confort` & co must be updated (see the table in the README)
+- The YAML configuration (`goodhome:` in configuration.yaml) is no longer used: an email / password account is imported into the UI automatically, and a repair notification asks you to remove the section. A token configuration (`user_id` / `token`) must be set up again from the UI
+- Home Assistant 2024.11 minimum (instead of 2024.1)
 
-### Ajouté
-- ⚙️ Options : intervalle d'actualisation (30 s à 1 h) et puissance nominale par radiateur pour le capteur de consommation
-- 🌐 Les modes du select sont traduits selon la langue de Home Assistant
-- 🩺 Téléchargement des diagnostics, sans email, mot de passe ni jetons
-- 🏷️ La page de chaque radiateur affiche son modèle et ses versions firmware et matériel (mises à jour quand le firmware change)
-- 🗓️ Mode **Auto** sur le thermostat : le radiateur reprend son planning (comme dans ESPHome_GoodHome, Heat et Off activent le mode manuel)
-- 🔥 Le thermostat affiche **Chauffe** / **Inactif** selon le taux de chauffe
-- 🗂️ Page de l'appareil rangée : switches et consignes dans « Configuration », capteurs de connexion, de défaut et d'apprentissage dans « Diagnostic » ; les capteurs de consigne (doublons des `number`) sont désactivés par défaut sur les nouvelles installations
-- 💾 Base de données allégée : les attributs supplémentaires ne sont plus enregistrés dans l'historique (toujours disponibles dans les templates)
-- 🌐 Le preset « Manuel » du thermostat est traduit
-- ➕ Un radiateur ajouté dans l'application GoodHome apparaît sans recharger l'intégration ; un radiateur retiré du compte peut être supprimé depuis sa page
-- 🔐 Reconnexion après un changement de mot de passe GoodHome : Home Assistant demande le nouveau mot de passe au lieu d'obliger à supprimer et réajouter l'intégration (entités et réglages conservés)
+### Added
+- ⚙️ Options: update interval (30 s to 1 h) and rated power per radiator for the consumption sensor
+- 🌐 Select modes are translated into the Home Assistant language
+- 🩺 Diagnostics download, without email, password or tokens
+- 🏷️ Each radiator's device page shows its model and firmware and hardware versions (updated when the firmware changes)
+- 🗓️ **Auto** mode on the thermostat: the radiator goes back to its schedule (as in ESPHome_GoodHome, Heat and Off turn manual mode on)
+- 🔥 The thermostat shows **Heating** / **Idle** from the duty cycle
+- 🗂️ Tidier device page: switches and setpoints under "Configuration", connectivity, fault and learning sensors under "Diagnostic"; the setpoint sensors (duplicates of the `number` entities) are disabled by default on new installs
+- 💾 Lighter database: extra attributes are no longer recorded in the history (still available in templates)
+- 🌐 The thermostat's "Manual" preset is translated
+- ➕ A radiator added in the GoodHome app shows up without reloading the integration; a radiator removed from the account can be deleted from its device page
+- 🔐 Re-login after a GoodHome password change: Home Assistant asks for the new password instead of requiring you to delete and re-add the integration (entities and settings kept)
 
-### Sécurité
-- 🔒 Les requêtes vers GoodHome ne suivent plus les redirections HTTP : le jeton et les identifiants ne peuvent plus être renvoyés vers un autre serveur
-- 🔒 Le service `goodhome.identify_device` n'envoie au cloud que l'identifiant d'un radiateur connu (avant, une valeur arbitraire finissait dans l'URL de la requête)
-- 🔒 Les diagnostics masquent l'identifiant du compte dans le message de la dernière erreur
-- 🔒 Le jeton d'accès ne peut plus apparaître dans les journaux ni dans les diagnostics : certaines erreurs réseau recopiaient les en-têtes de la requête dans leur message
+### Security
+- 🔒 Requests to GoodHome no longer follow HTTP redirects: the token and credentials can no longer be forwarded to another server
+- 🔒 The `goodhome.identify_device` service only sends the id of a known radiator to the cloud (before, an arbitrary value ended up in the request URL)
+- 🔒 Diagnostics hide the account id in the last error message
+- 🔒 The access token can no longer appear in the logs or in diagnostics: some network errors copied the request headers into their message
 
-### Corrigé
-- 🐛 Le réglage de température du thermostat (climate) plantait : `set_temperature` était défini deux fois dans le client API
-- 🐛 Expiration du token : un refus au handshake Socket.io n'était jamais rattrapé, l'intégration restait bloquée jusqu'au redémarrage
-- 🐛 Une erreur API renvoyait une liste vide : au démarrage, aucune entité n'était créée ; HA réessaie désormais (`ConfigEntryNotReady`)
-- 🐛 Identifiants refusés au démarrage : erreur explicite au lieu d'une intégration à moitié chargée
-- 🐛 Les commandes (switch, select, number, climate) bloquaient l'appel de service jusqu'à 40 s ; la confirmation se fait maintenant en arrière-plan
-- 🐛 Un échec de commande lève une erreur visible dans l'interface au lieu d'être seulement journalisé
-- 🐛 Quand le cloud GoodHome est injoignable, les entités passent indisponibles au lieu d'afficher des valeurs périmées
-- 🐛 Le flux d'options ne s'ouvrait plus depuis HA 2025.12
-- 🐛 Le service `goodhome.identify_device` n'existait qu'avec la configuration YAML ; il est disponible avec la configuration par l'interface et signale les erreurs
-- 🐛 Le capteur « apprentissage en amélioration » n'avait pas de nom propre (il s'appelait comme le radiateur) ; noms traduits pour les capteurs binaires
-- 🐛 Consommation électrique « inconnue » au lieu de 0 W quand la puissance du radiateur n'est pas connue (renseignez-la dans les options)
-- 🐛 Le même compte pouvait être ajouté deux fois avec une casse d'email différente (`Me@x.com` / `me@x.com`)
-- 🐛 Le sélecteur de mode restait disponible quand son radiateur était hors ligne
-- 🐛 Le mode 0 (« par défaut ») n'est plus affiché comme Off : le thermostat montre Auto ou Heat selon le mode manuel
-- 🐛 Le capteur « Problème » ne s'allume plus quand le cloud renvoie un code de défaut vide
-- 🐛 La valeur optimiste d'un `number` non confirmé restait affichée indéfiniment
-- 🐛 Plantage des attributs du climate quand `targetTemp` est vide
-- 🐛 Le mode 30 (éco auto après absence) est affiché comme preset `eco` au lieu de `manual`
-- 🐛 Plateforme select en configuration YAML (KeyError)
-- 🐛 `climate.set_temperature` avec un `hvac_mode` ignorait le mode ; il est maintenant appliqué (avec Off, seul le hors-gel est envoyé)
-- 🐛 `climate.turn_on` / `climate.turn_off` étaient refusés : Off passe en hors-gel, On rend la main au planning (Auto)
-- 🐛 Une consigne hors pas (19,25 °C) était envoyée arrondie à 19,2 °C et jamais confirmée ; elle est ramenée au demi-degré
-- 🐛 Une réponse de connexion sans jeton demandait un nouveau mot de passe ; c'est désormais traité comme une panne passagère du cloud
-- 🐛 Une réponse illisible (encodage invalide) n'était pas rattrapée
-- 🐛 Après une commande, l'actualisation suivante relit toute la liste des radiateurs au lieu de s'appuyer sur le cache
-- 🔧 La confirmation des commandes vérifie toutes les 10 s (4 fois) au lieu de 5 s (8 fois) : HA n'actualise pas plus souvent que toutes les 10 s sur demande
-- 🔧 `hacs.json` : suppression de la clé obsolète `domains`, ajout de la version minimale de HA
+### Fixed
+- 🐛 Setting the thermostat (climate) temperature crashed: `set_temperature` was defined twice in the API client
+- 🐛 Token expiry: a refusal at the Socket.io handshake was never handled, and the integration stayed stuck until a restart
+- 🐛 An API error returned an empty list: at startup, no entity was created; HA now retries (`ConfigEntryNotReady`)
+- 🐛 Credentials rejected at startup: a clear error instead of a half-loaded integration
+- 🐛 Commands (switch, select, number, climate) blocked the service call for up to 40 s; confirmation now happens in the background
+- 🐛 A failed command raises an error shown in the UI instead of only being logged
+- 🐛 When the GoodHome cloud is unreachable, entities become unavailable instead of showing stale values
+- 🐛 The options flow no longer opened since HA 2025.12
+- 🐛 The `goodhome.identify_device` service only existed with the YAML configuration; it is now available with UI configuration and reports errors
+- 🐛 The "self-learning improving" sensor had no proper name (it was named like the radiator); binary sensor names are translated
+- 🐛 Power consumption is "unknown" instead of 0 W when the radiator's power is not known (set it in the options)
+- 🐛 The same account could be added twice with a different email case (`Me@x.com` / `me@x.com`)
+- 🐛 The mode selector stayed available when its radiator was offline
+- 🐛 Mode 0 ("default") is no longer shown as Off: the thermostat shows Auto or Heat depending on manual mode
+- 🐛 The "Problem" sensor no longer turns on when the cloud sends an empty fault code
+- 🐛 The optimistic value of an unconfirmed `number` stayed on screen forever
+- 🐛 Climate attributes crashed when `targetTemp` was empty
+- 🐛 Mode 30 (auto eco after absence) is shown as the `eco` preset instead of `manual`
+- 🐛 Select platform with the YAML configuration (KeyError)
+- 🐛 `climate.set_temperature` with an `hvac_mode` ignored the mode; it is now applied (with Off, only frost protection is sent)
+- 🐛 `climate.turn_on` / `climate.turn_off` were refused: Off switches to frost protection, On hands back to the schedule (Auto)
+- 🐛 An off-step setpoint (19.25 °C) was sent rounded to 19.2 °C and never confirmed; it is now snapped to the half degree
+- 🐛 A login answer without a token asked for a new password; it is now treated as a temporary cloud failure
+- 🐛 An unreadable answer (invalid encoding) was not handled
+- 🐛 After a command, the next refresh reads the full radiator list again instead of relying on the cache
+- 🔧 Command confirmation checks every 10 s (4 times) instead of every 5 s (8 times): HA does not refresh more often than every 10 s on request
+- 🔧 `hacs.json`: removed the obsolete `domains` key, added the minimum HA version
 
-### Technique
-- Client API asynchrone (aiohttp, session partagée sans cookies, comme le client d'origine) au lieu de `requests` dans un thread : plus de thread bloqué par appel
-- Le coordinateur reçoit son entrée explicitement, comme l'exige HA 2026.8
-- Données d'exécution dans `entry.runtime_data` au lieu de `hass.data`
-- Une seule classe de base pour toutes les entités et un seul chemin d'installation
+### Technical
+- Asynchronous API client (aiohttp, one shared cookie-less session, like the original client) instead of `requests` in a thread: no more blocked thread per call
+- The coordinator receives its config entry explicitly, as HA 2026.8 requires
+- Runtime data in `entry.runtime_data` instead of `hass.data`
+- One base class for all entities and a single setup path
 
 ## [1.0.0] - 2025-11-11
 
-### Ajouté
-- 🎉 Version initiale de l'intégration GoodHome
-- ✅ Support complet de la plateforme Climate (thermostat)
-- ✅ Support des Sensors (température, humidité, duty cycle, etc.)
-- ✅ Support des Binary Sensors (connectivité, problèmes, auto-apprentissage)
-- ✅ Support des Switches (fenêtre, présence, auto-apprentissage, mode manuel)
-- ✅ Support des Select pour les modes targetMode (12 modes)
-- 🔐 Authentification email/password avec refresh token automatique
-- 🚀 Optimisation HTTP 304 Not Modified pour le cache
-- 🔄 État optimiste avec polling de confirmation (40 secondes max)
-- 🌐 Headers conformes à l'application GoodHome officielle
-- 🇫🇷 Traductions françaises et anglaises
-- ⚙️ Configuration via interface utilisateur (config flow)
-- 📱 Regroupement des entités par appareil
-- 🎯 Compatible avec les modes ESPHome_GoodHome
+### Added
+- 🎉 First version of the GoodHome integration
+- ✅ Full Climate platform support (thermostat)
+- ✅ Sensors (temperature, humidity, duty cycle, etc.)
+- ✅ Binary sensors (connectivity, problems, self-learning)
+- ✅ Switches (window, presence, self-learning, manual mode)
+- ✅ Select for targetMode modes (12 modes)
+- 🔐 Email/password login with automatic token refresh
+- 🚀 HTTP 304 Not Modified cache optimisation
+- 🔄 Optimistic state with confirmation polling (40 seconds max)
+- 🌐 Headers matching the official GoodHome app
+- 🇫🇷 French and English translations
+- ⚙️ UI configuration (config flow)
+- 📱 Entities grouped by device
+- 🎯 Compatible with the ESPHome_GoodHome modes
 
 ### Optimisations
-- Cache ETag pour réduire la bande passante (50-70% de gain)
-- Polling intelligent avec constantes centralisées (8 × 5s = 40s)
-- Invalidation automatique du cache après modification
+- ETag cache to reduce bandwidth (50-70% gain)
+- Smart polling with centralised constants (8 × 5 s = 40 s)
+- Automatic cache invalidation after a change
 
-### Technique
-- API Socket.io pour la connexion initiale
-- API REST v1 pour les commandes et états
-- Headers `access-token` et `if-none-match` conformes
-- Paramètres booléens au format JSON (`true/false`)
-- Support des modes targetMode 0-70
+### Technical
+- Socket.io API for the initial connection
+- REST API v1 for commands and states
+- Matching `access-token` and `if-none-match` headers
+- Boolean parameters as JSON (`true/false`)
+- targetMode modes 0-70 supported

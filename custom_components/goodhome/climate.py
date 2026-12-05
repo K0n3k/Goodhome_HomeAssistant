@@ -24,15 +24,15 @@ _LOGGER = logging.getLogger(__name__)
 PRESET_MANUAL = "manual"
 PRESET_MODES = [PRESET_COMFORT, PRESET_ECO, PRESET_MANUAL, PRESET_AWAY]
 
-# Modes du planning (utilisés quand le cloud n'envoie pas noprog)
+# Schedule modes (used when the cloud does not send noprog)
 SCHEDULE_TARGET_MODES = (30, 60, 61)
 
-# Comme ESPHome_GoodHome : noprog (mode manuel) décide entre HEAT et AUTO,
-# targetMode 3 (hors-gel) vaut OFF, et targetMode 0 rend la main au planning.
+# As in ESPHome_GoodHome: noprog (manual mode) picks between HEAT and AUTO,
+# targetMode 3 (frost protection) is OFF, and targetMode 0 hands back to the schedule.
 HVAC_PARAMETERS = {
-    HVACMode.OFF: {"noprog": True, "targetMode": 3},  # Manuel hors-gel
-    HVACMode.HEAT: {"noprog": True, "targetMode": 1},  # Manuel confort
-    HVACMode.AUTO: {"noprog": False, "targetMode": 0},  # Retour au planning
+    HVACMode.OFF: {"noprog": True, "targetMode": 3},  # Manual frost protection
+    HVACMode.HEAT: {"noprog": True, "targetMode": 1},  # Manual comfort
+    HVACMode.AUTO: {"noprog": False, "targetMode": 0},  # Back to the schedule
 }
 
 def _entities(coordinator, api, device):
@@ -51,8 +51,8 @@ class GoodHomeClimate(GoodHomeConfirmMixin, GoodHomeEntity, ClimateEntity):
     """Representation of a GoodHome Climate device."""
 
     _attr_translation_key = "thermostat"
-    # Gardés dans l'état (templates) mais pas dans l'historique : la base
-    # enregistrait ces valeurs, déjà présentes ailleurs, à chaque actualisation.
+    # Kept in the state (templates) but out of the history: the database
+    # recorded these values, already available elsewhere, on every refresh.
     _unrecorded_attributes = frozenset({
         "humidity", "window_open", "occupancy", "duty_cycle", "eco_temperature",
         "comfort_temperature", "antifreeze_temperature", "override_temperature",
@@ -108,7 +108,7 @@ class GoodHomeClimate(GoodHomeConfirmMixin, GoodHomeEntity, ClimateEntity):
     @property
     def target_temperature(self):
         """Return the temperature we try to reach."""
-        # Si une température est en attente, l'afficher immédiatement
+        # Show a pending temperature right away
         if self._pending_temperature is not None:
             return self._pending_temperature
         
@@ -120,7 +120,7 @@ class GoodHomeClimate(GoodHomeConfirmMixin, GoodHomeEntity, ClimateEntity):
     @property
     def hvac_mode(self):
         """Return hvac operation ie. heat, cool mode."""
-        # Si un mode est en attente, l'afficher immédiatement
+        # Show a pending mode right away
         if self._pending_hvac_mode is not None:
             return self._pending_hvac_mode
         
@@ -154,21 +154,21 @@ class GoodHomeClimate(GoodHomeConfirmMixin, GoodHomeEntity, ClimateEntity):
     @property
     def preset_mode(self):
         """Return the current preset mode."""
-        # Si un preset est en attente, l'afficher immédiatement
+        # Show a pending preset right away
         if self._pending_preset_mode is not None:
             return self._pending_preset_mode
         
         device = self._get_device()
         if device and device.get("state"):
             mode = device["state"].get("targetMode", 1)
-            # Mapping inverse selon ESPHome_GoodHome
-            if mode in [9, 60]:  # Forcé confort ou Auto confort
+            # Reverse mapping, as in ESPHome_GoodHome
+            if mode in [9, 60]:  # Forced comfort or auto comfort
                 return PRESET_COMFORT
-            elif mode in [10, 30, 61]:  # Forcé éco, Éco auto (absence) ou Auto éco
+            elif mode in [10, 30, 61]:  # Forced eco, auto eco after absence, or auto eco
                 return PRESET_ECO
-            elif mode in [1, 2, 3, 8, 70]:  # Modes manuels
+            elif mode in [1, 2, 3, 8, 70]:  # Manual modes
                 return PRESET_MANUAL
-            elif mode in [5, 12]:  # Absence (longue ou courte)
+            elif mode in [5, 12]:  # Absence (long or short)
                 return PRESET_AWAY
         return PRESET_MANUAL
     
@@ -179,30 +179,30 @@ class GoodHomeClimate(GoodHomeConfirmMixin, GoodHomeEntity, ClimateEntity):
         if device and device.get("state"):
             state = device["state"]
             
-            # Déterminer la plage de température pour couleur
+            # Temperature range, for colouring
             target_temp = state.get("targetTemp")
             if target_temp is None:
                 temp_range = None
                 temp_color = None
             elif target_temp <= 12.5:
-                temp_range = "cold"  # Bleu
+                temp_range = "cold"  # Blue
                 temp_color = "#2196F3"
             elif target_temp <= 19.5:
-                temp_range = "medium"  # Vert
+                temp_range = "medium"  # Green
                 temp_color = "#4CAF50"
             else:
-                temp_range = "hot"  # Rouge/Orange
+                temp_range = "hot"  # Red/orange
                 temp_color = "#FF5722"
             
-            # Déterminer la raison du mode éco
+            # Why the radiator is in eco
             target_mode = state.get("targetMode", 0)
             eco_reason = None
             if target_mode == 2:
-                eco_reason = "manual"  # Éco manuel
+                eco_reason = "manual"  # Manual eco
             elif target_mode == 30:
-                eco_reason = "absence"  # Éco automatique après 20+ min sans présence
+                eco_reason = "absence"  # Automatic eco after 20+ min without presence
             elif target_mode == 61:
-                eco_reason = "schedule"  # Éco selon planning auto
+                eco_reason = "schedule"  # Eco period of the schedule
             
             return {
                 "humidity": state.get("humidity"),
@@ -217,7 +217,7 @@ class GoodHomeClimate(GoodHomeConfirmMixin, GoodHomeEntity, ClimateEntity):
                 "self_learning": state.get("selfLearning"),
                 "self_learning_improve": state.get("selfLearningImprove"),
                 "self_learning_days": state.get("selfLearningCountDay"),
-                "eco_reason": eco_reason,  # Raison du mode éco (manual/absence/schedule)
+                "eco_reason": eco_reason,  # Why eco (manual/absence/schedule)
                 "firmware_version": state.get("fwVer"),
                 "hardware_version": state.get("HwVer"),
                 "code_name": state.get("codeName"),
@@ -241,24 +241,24 @@ class GoodHomeClimate(GoodHomeConfirmMixin, GoodHomeEntity, ClimateEntity):
 
     async def async_set_temperature(self, **kwargs):
         """Set new target temperature with debounce."""
-        # climate.set_temperature peut aussi porter un hvac_mode : HA le
-        # transmet tel quel, c'est à l'entité de l'appliquer.
+        # climate.set_temperature may also carry an hvac_mode: HA passes it
+        # through as is, and it is up to the entity to apply it.
         hvac_mode = kwargs.get(ATTR_HVAC_MODE)
         if hvac_mode is not None:
             await self.async_set_hvac_mode(hvac_mode)
             if hvac_mode == HVACMode.OFF:
-                return  # Hors-gel : la consigne est celle du radiateur
+                return  # Frost protection: the radiator uses its own setpoint
         temperature = kwargs.get(ATTR_TEMPERATURE)
         if temperature is None:
             return
 
-        # Annuler la commande précédente (debounce ou confirmation en cours)
+        # Cancel the previous command (pending debounce or confirmation)
         if self._debounce_task is not None:
             self._debounce_task.cancel()
         self._async_cancel_confirmation()
 
-        # Mettre à jour l'affichage immédiatement avec la valeur locale
-        # (en gardant le mode demandé dans le même appel, le cas échéant)
+        # Show the new value right away
+        # (keeping the mode requested in the same call, if any)
         self._set_pending(
             temperature=temperature,
             hvac_mode=self._pending_hvac_mode if hvac_mode is not None else None,
@@ -277,7 +277,7 @@ class GoodHomeClimate(GoodHomeConfirmMixin, GoodHomeEntity, ClimateEntity):
 
         success = await self._api.set_temperature(self._device_id, temperature)
         if not success:
-            # Le service a déjà rendu la main : on ne peut que journaliser
+            # The service call has already returned: all we can do is log
             _LOGGER.error("GoodHome did not accept temperature %s for %s", temperature, self.entity_id)
             self._set_pending()
             self.async_write_ha_state()
@@ -324,7 +324,7 @@ class GoodHomeClimate(GoodHomeConfirmMixin, GoodHomeEntity, ClimateEntity):
         if parameters is None:
             raise HomeAssistantError(f"Unsupported HVAC mode: {hvac_mode}")
 
-        # État optimiste : afficher immédiatement le nouveau mode
+        # Optimistic state: show the new mode right away
         self._cancel_pending_commands()
         self._set_pending(hvac_mode=hvac_mode)
         self.async_write_ha_state()
@@ -348,17 +348,17 @@ class GoodHomeClimate(GoodHomeConfirmMixin, GoodHomeEntity, ClimateEntity):
 
     async def async_set_preset_mode(self, preset_mode: str):
         """Set new preset mode."""
-        # Mapping simplifié pour les presets courants
-        # Pour un contrôle total, utiliser l'entité select.target_mode
+        # Simplified mapping for the common presets
+        # For full control, use the select.target_mode entity
         mode_map = {
-            PRESET_COMFORT: 9,   # Forcé confort (retour auto)
-            PRESET_ECO: 10,      # Forcé éco (retour auto)
-            PRESET_MANUAL: 1,    # Manuel confort
-            PRESET_AWAY: 5,      # Absence longue durée
+            PRESET_COMFORT: 9,   # Forced comfort (then back to auto)
+            PRESET_ECO: 10,      # Forced eco (then back to auto)
+            PRESET_MANUAL: 1,    # Manual comfort
+            PRESET_AWAY: 5,      # Long absence
         }
         mode = mode_map.get(preset_mode, 1)
 
-        # État optimiste : afficher immédiatement le nouveau preset
+        # Optimistic state: show the new preset right away
         self._cancel_pending_commands()
         self._set_pending(preset_mode=preset_mode)
         self.async_write_ha_state()

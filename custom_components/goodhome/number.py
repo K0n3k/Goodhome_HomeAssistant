@@ -10,7 +10,7 @@ from .entity import GoodHomeConfirmMixin, GoodHomeEntity, async_add_devices
 
 _LOGGER = logging.getLogger(__name__)
 
-# (paramètre API, clé de traduction, icône)
+# (API parameter, translation key, icon)
 SETPOINTS = [
     ("comfTemp", "comfort_temperature", "mdi:home-thermometer"),
     ("ecoTemp", "eco_temperature", "mdi:leaf"),
@@ -33,10 +33,10 @@ async def async_setup_entry(hass, entry, async_add_entities):
 class GoodHomeTemperatureNumber(GoodHomeConfirmMixin, GoodHomeEntity, NumberEntity):
     """Representation of a GoodHome Temperature Number."""
 
-    # Réglages du radiateur : rangés dans « Configuration » sur la page de l'appareil
+    # Radiator settings: listed under "Configuration" on the device page
     _attr_entity_category = EntityCategory.CONFIG
-    # Gardés dans l'état (templates) mais pas dans l'historique : la base
-    # enregistrait ces valeurs, déjà présentes ailleurs, à chaque actualisation.
+    # Kept in the state (templates) but out of the history: the database
+    # recorded these values, already available elsewhere, on every refresh.
     _unrecorded_attributes = frozenset({"parameter", "target_temp", "current_temp", "description"})
     
     def __init__(self, coordinator, api, device, parameter_name, translation_key, icon):
@@ -52,7 +52,7 @@ class GoodHomeTemperatureNumber(GoodHomeConfirmMixin, GoodHomeEntity, NumberEnti
         self._attr_mode = NumberMode.BOX
         self._attr_native_step = 0.5
         
-        # Limites communes à tous les types de température : 7-30°C
+        # Same limits for every setpoint: 7-30 °C
         self._attr_native_min_value = 7.0
         self._attr_native_max_value = 30.0
         
@@ -63,7 +63,7 @@ class GoodHomeTemperatureNumber(GoodHomeConfirmMixin, GoodHomeEntity, NumberEnti
     @property
     def native_value(self):
         """Return the current value."""
-        # Si on a une valeur optimiste, l'utiliser
+        # Use the optimistic value while a command is pending
         if self._optimistic_value is not None:
             return self._optimistic_value
         
@@ -116,13 +116,13 @@ class GoodHomeTemperatureNumber(GoodHomeConfirmMixin, GoodHomeEntity, NumberEnti
                 "current_temp": state.get("currentTemp"),
             }
             
-            # Ajouter des infos contextuelles
+            # Context for the user
             if self._parameter_name == "comfTemp":
-                attrs["description"] = "Température de consigne en mode Confort"
+                attrs["description"] = "Setpoint in comfort mode"
             elif self._parameter_name == "ecoTemp":
-                attrs["description"] = "Température de consigne en mode Économie d'énergie"
+                attrs["description"] = "Setpoint in energy-saving mode"
             elif self._parameter_name == "antifTemp":
-                attrs["description"] = "Température de consigne en mode Hors-gel (OFF)"
+                attrs["description"] = "Setpoint in frost protection mode (Off)"
                 
             return attrs
         return {}

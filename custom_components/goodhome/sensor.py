@@ -19,7 +19,7 @@ _C = UnitOfTemperature.CELSIUS
 _T = SensorDeviceClass.TEMPERATURE
 _M = SensorStateClass.MEASUREMENT
 
-# (type, clé de traduction, unité, classe, state class, catégorie)
+# (type, translation key, unit, device class, state class, category)
 SENSORS = [
     ("temperature", "current_temp", _C, _T, _M, None),
     ("target_temperature", "target_temp", _C, _T, _M, None),
@@ -29,14 +29,14 @@ SENSORS = [
     ("antifreeze_temp", "antifreeze_temp", _C, _T, None, None),
     # Taux de chauffe
     ("duty_cycle", "duty_cycle", PERCENTAGE, SensorDeviceClass.POWER_FACTOR, _M, None),
-    # Calculée : taux de chauffe × puissance nominale
+    # Computed: duty cycle × rated power
     ("power_consumption", "power_consumption", "W", SensorDeviceClass.POWER, _M, None),
     ("device_info", "device_info", None, None, None, EntityCategory.DIAGNOSTIC),
-    # Période d'auto-apprentissage de 14 jours
+    # 14-day self-learning period
     ("self_learning_days", "self_learning_days", "d", None, None, EntityCategory.DIAGNOSTIC),
 ]
 
-# Doublons des entités number (réglables) : désactivés sur les nouvelles installations
+# Duplicates of the (adjustable) number entities: disabled on new installs
 DISABLED_BY_DEFAULT = {"comfort_temp", "eco_temp", "antifreeze_temp"}
 
 
@@ -64,11 +64,11 @@ async def async_setup_entry(hass, entry, async_add_entities):
 class GoodHomeSensor(GoodHomeEntity, SensorEntity):
     """Representation of a GoodHome Sensor."""
 
-    # Puissance nominale saisie dans les options (W), None = lue dans le modèle
+    # Rated power set in the options (W), None = read from the model
     _power_override: int | None = None
 
-    # Gardés dans l'état (templates) mais pas dans l'historique : la base
-    # enregistrait ces valeurs, déjà présentes ailleurs, à chaque actualisation.
+    # Kept in the state (templates) but out of the history: the database
+    # recorded these values, already available elsewhere, on every refresh.
     _unrecorded_attributes = frozenset({
         "device_type", "power_watts", "power_source", "firmware_version", "hardware_version",
         "code_name", "room_name", "fault_system", "window_timeout", "override_time",
@@ -121,19 +121,19 @@ class GoodHomeSensor(GoodHomeEntity, SensorEntity):
             elif self._sensor_type == "duty_cycle":
                 return state.get("dutyCycle")
             elif self._sensor_type == "power_consumption":
-                # Calculer la consommation : duty_cycle (%) * puissance nominale (W)
+                # Power draw: duty_cycle (%) * rated power (W)
                 duty_cycle = state.get("dutyCycle", 0)
-                # Puissance saisie dans les options, sinon lue dans le modèle
+                # Power from the options, else read from the model
                 power_watts = rated_power_watts(state, self._power_override)
 
-                # Si on a la puissance et le duty cycle, calculer la consommation
+                # With both the power and the duty cycle, compute the draw
                 if power_watts is not None and duty_cycle is not None:
-                    # duty_cycle est en %, donc diviser par 100
+                    # duty_cycle is a percentage, so divide by 100
                     return round((duty_cycle / 100.0) * power_watts, 1)
-                # Puissance inconnue : « inconnu » plutôt qu'un 0 W faux dans l'énergie
+                # Unknown power: report unknown rather than a false 0 W in the energy data
                 return None
             elif self._sensor_type == "device_info":
-                # Retourner un résumé textuel
+                # Text summary
                 fw_ver = state.get("fwVer", "Unknown")
                 hw_ver = state.get("HwVer", "Unknown")
                 return f"FW: {fw_ver} | HW: {hw_ver}"
@@ -149,7 +149,7 @@ class GoodHomeSensor(GoodHomeEntity, SensorEntity):
         if device and device.get("state"):
             state = device["state"]
             
-            # Attributs spécifiques pour device_info sensor
+            # Attributes specific to the device_info sensor
             if self._sensor_type == "device_info":
                 code_name = state.get("codeName", "")
                 attrs = {
@@ -169,7 +169,7 @@ class GoodHomeSensor(GoodHomeEntity, SensorEntity):
                 }
                 return attrs
             
-            # Attributs généraux pour les autres sensors
+            # Common attributes for the other sensors
             return {
                 "firmware_version": state.get("fwVer"),
                 "hardware_version": state.get("HwVer"),

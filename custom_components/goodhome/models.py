@@ -20,7 +20,7 @@ class GoodHomeData:
 
     coordinator: DataUpdateCoordinator
     api: GoodHomeAPI
-    # Options au chargement : un changement d'options recharge l'entrée
+    # Options at load time: changing the options reloads the entry
     options: dict[str, Any] = field(default_factory=dict)
 
 

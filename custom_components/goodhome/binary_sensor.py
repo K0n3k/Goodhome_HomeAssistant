@@ -13,7 +13,7 @@ from .entity import GoodHomeEntity, async_add_devices
 
 _LOGGER = logging.getLogger(__name__)
 
-# (type, clé de traduction, classe)
+# (type, translation key, device class)
 BINARY_SENSORS = [
     ("connectivity", "connectivity", BinarySensorDeviceClass.CONNECTIVITY),
     ("self_learning_improve", "self_learning_improve", None),  # Lecture seule
@@ -36,10 +36,10 @@ async def async_setup_entry(hass, entry, async_add_entities):
 class GoodHomeBinarySensor(GoodHomeEntity, BinarySensorEntity):
     """Representation of a GoodHome Binary Sensor."""
 
-    # Connexion, défaut et apprentissage : rangés dans « Diagnostic »
+    # Connectivity, fault and learning: listed under "Diagnostic"
     _attr_entity_category = EntityCategory.DIAGNOSTIC
-    # Gardés dans l'état (templates) mais pas dans l'historique : la base
-    # enregistrait ces valeurs, déjà présentes ailleurs, à chaque actualisation.
+    # Kept in the state (templates) but out of the history: the database
+    # recorded these values, already available elsewhere, on every refresh.
     _unrecorded_attributes = frozenset({"self_learning_days", "self_learning_enabled"})
     
     def __init__(self, coordinator, device, sensor_type, translation_key, device_class):
@@ -71,7 +71,7 @@ class GoodHomeBinarySensor(GoodHomeEntity, BinarySensorEntity):
                     return device["state"].get("selfLearningImprove", False)
             elif self._sensor_type == "problem":
                 if device.get("state"):
-                    # null ou absent = pas de défaut
+                    # null or missing = no fault
                     return bool(device["state"].get("faultSystem"))
         return False
     

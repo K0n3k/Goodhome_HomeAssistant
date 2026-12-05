@@ -11,10 +11,10 @@ from .entity import GoodHomeConfirmMixin, GoodHomeEntity, as_bool, async_add_dev
 
 _LOGGER = logging.getLogger(__name__)
 
-# (paramètre API, clé de traduction, icône)
+# (API parameter, translation key, icon)
 SWITCHES = [
-    ("window", "window", "mdi:window-open-variant"),  # Détection de fenêtre ouverte
-    ("occupancyStatus", "occupancy_status", "mdi:account-check"),  # Capteur de présence
+    ("window", "window", "mdi:window-open-variant"),  # Open window detection
+    ("occupancyStatus", "occupancy_status", "mdi:account-check"),  # Presence sensor
     ("selfLearning", "self_learning", "mdi:school"),  # Auto-apprentissage
     ("noprog", "manual_mode", "mdi:hand-back-right"),  # Mode manuel
 ]
@@ -35,10 +35,10 @@ async def async_setup_entry(hass, entry, async_add_entities):
 class GoodHomeSwitch(GoodHomeConfirmMixin, GoodHomeEntity, SwitchEntity):
     """Representation of a GoodHome Switch."""
 
-    # Réglages du radiateur : rangés dans « Configuration » sur la page de l'appareil
+    # Radiator settings: listed under "Configuration" on the device page
     _attr_entity_category = EntityCategory.CONFIG
-    # Gardés dans l'état (templates) mais pas dans l'historique : la base
-    # enregistrait ces valeurs, déjà présentes ailleurs, à chaque actualisation.
+    # Kept in the state (templates) but out of the history: the database
+    # recorded these values, already available elsewhere, on every refresh.
     _unrecorded_attributes = frozenset({
         "window_timeout_minutes", "self_learning_improve", "self_learning_days", "description",
     })
@@ -52,20 +52,20 @@ class GoodHomeSwitch(GoodHomeConfirmMixin, GoodHomeEntity, SwitchEntity):
         self._attr_has_entity_name = True
         self._attr_unique_id = f"goodhome_{device['id']}_{parameter_name}"
         self._attr_icon = icon
-        # Pas de assumed_state pour avoir un vrai toggle comme Hue
-        # On gère l'état optimiste différemment
-        self._optimistic_state = None  # État local temporaire
+        # No assumed_state, to get a real toggle (like Hue)
+        # The optimistic state is handled separately
+        self._optimistic_state = None  # Temporary local state
         
     
     
     @property
     def is_on(self):
         """Return true if the switch is on."""
-        # Si on a un état optimiste (commande récente), l'utiliser
+        # Use the optimistic state after a recent command
         if self._optimistic_state is not None:
             return self._optimistic_state
         
-        # Sinon, utiliser l'état de l'API
+        # Otherwise, use the cloud state
         return self._api_value() is True
     
     async def async_turn_on(self, **kwargs):
@@ -114,7 +114,7 @@ class GoodHomeSwitch(GoodHomeConfirmMixin, GoodHomeEntity, SwitchEntity):
             state = device["state"]
             attrs = {}
             
-            # Ajouter des informations contextuelles selon le switch
+            # Context for the user, per switch
             if self._parameter_name == "window":
                 attrs["window_timeout_minutes"] = state.get("windowTimeOut")
                 attrs["description"] = "Enable/disable automatic open window detection based on temperature drop"

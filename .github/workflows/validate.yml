@@ -38,7 +38,7 @@ jobs:
       - uses: hacs/action@main
         with:
           category: integration
-          # brands : le logo n'est pas (encore) dans home-assistant/brands.
-          # issues/topics : réglages du dépôt GitHub, pas du code (un fork
-          # n'a pas les issues activées, et le dépôt n'a pas encore de topics).
+          # brands: the logo is not in home-assistant/brands (yet).
+          # issues/topics: GitHub repository settings, not code (a fork has
+          # issues disabled, and the repository has no topics yet).
           ignore: brands issues topics
