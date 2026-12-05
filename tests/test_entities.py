@@ -13,6 +13,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import entity_registry as er
 
+from custom_components.goodhome.climate import GoodHomeClimate
 from custom_components.goodhome.select import TARGET_MODE_OPTIONS, TARGET_MODES
 
 from .conftest import DOMAIN, FakeGoodHomeAPI, setup_entry
@@ -100,6 +101,33 @@ async def test_climate_failed_command_raises(hass: HomeAssistant, loaded: FakeGo
     with pytest.raises(HomeAssistantError):
         await call(hass, "climate", "set_hvac_mode", climate, hvac_mode=HVACMode.OFF)
     assert hass.states.get(climate).state == HVACMode.HEAT  # optimistic state dropped
+
+
+@pytest.mark.parametrize(
+    ("old", "native"),
+    [
+        ("_attr_temperature_unit", "_attr_native_temperature_unit"),
+        ("current_temperature", "native_current_temperature"),
+        ("target_temperature", "native_target_temperature"),
+    ],
+)
+def test_climate_provides_native_and_old_temperature_members(old, native) -> None:
+    """HA 2026.11+ warns about a class that provides only the old name (gone in
+    2027.11); older HA only reads the old name. The class itself must define both:
+    HA keeps quiet when the class providing the member also provides the native name."""
+    members = vars(GoodHomeClimate)
+    assert old in members and native in members
+    if not old.startswith("_attr_"):
+        # The same property under both names (HA wraps _attr_ members itself)
+        assert members[old] is members[native]
+
+
+async def test_climate_temperatures_in_celsius(hass: HomeAssistant, loaded: FakeGoodHomeAPI) -> None:
+    climate = entity_id(hass, "climate", "goodhome_climate_d1")
+    state = hass.states.get(climate)
+    assert state.attributes["current_temperature"] == 19.5
+    assert state.attributes["temperature"] == 20.0
+    assert hass.config.units.temperature_unit == "°C"
 
 
 async def test_climate_eco_after_absence_is_eco_preset(
