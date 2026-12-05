@@ -92,7 +92,7 @@ class GoodHomeConfirmMixin:
                 break
         else:
             _LOGGER.warning(
-                "%s not confirmed after %ss, assuming success",
+                "%s not confirmed after %ss: showing the state the radiator reports",
                 description,
                 POLLING_MAX_ATTEMPTS * POLLING_INTERVAL,
             )
