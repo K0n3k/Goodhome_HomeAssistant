@@ -179,6 +179,16 @@
           "description": "Identifiant GoodHome du radiateur (visible dans le capteur d'informations de l'appareil)."
         }
       }
+    },
+    "set_short_absence": {
+      "name": "Absence courte",
+      "description": "Met le radiateur en absence courte (éco) pour une durée donnée ; il revient ensuite à son mode précédent.",
+      "fields": {
+        "duration": {
+          "name": "Durée",
+          "description": "Durée de l'absence (de 1 minute à 7 jours)."
+        }
+      }
     }
   },
   "issues": {

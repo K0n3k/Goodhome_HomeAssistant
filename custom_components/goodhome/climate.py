@@ -1,6 +1,9 @@
 """GoodHome Climate Platform."""
 import logging
 import asyncio
+from datetime import timedelta
+
+import voluptuous as vol
 
 from homeassistant.components.climate import (
     ATTR_HVAC_MODE,
@@ -15,6 +18,8 @@ from homeassistant.components.climate import (
 from homeassistant.const import ATTR_TEMPERATURE, UnitOfTemperature
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers import config_validation as cv, entity_platform
+from homeassistant.util import dt as dt_util
 
 from .const import DEBOUNCE_DELAY, DOMAIN
 from .entity import GoodHomeConfirmMixin, GoodHomeEntity, as_bool, async_add_devices
@@ -35,6 +40,25 @@ HVAC_PARAMETERS = {
     HVACMode.AUTO: {"noprog": False, "targetMode": 0},  # Back to the schedule
 }
 
+# Short absence (targetMode 12) lasts until overrideTime
+SERVICE_SET_SHORT_ABSENCE = "set_short_absence"
+ATTR_DURATION = "duration"
+SHORT_ABSENCE_MODE = 12
+MAX_SHORT_ABSENCE = timedelta(days=7)
+
+
+def _short_absence_duration(value) -> timedelta:
+    duration = cv.positive_time_period(value)
+    if not timedelta(minutes=1) <= duration <= MAX_SHORT_ABSENCE:
+        raise vol.Invalid("duration must be between 1 minute and 7 days")
+    return duration
+
+
+def _cloud_time(moment) -> str:
+    """UTC time in the cloud's format, e.g. 2026-12-05T18:30:00.000Z."""
+    return dt_util.as_utc(moment).strftime("%Y-%m-%dT%H:%M:%S.000Z")
+
+
 def _entities(coordinator, api, device):
     return [GoodHomeClimate(coordinator, api, device)]
 
@@ -44,6 +68,11 @@ async def async_setup_entry(hass, entry, async_add_entities):
     coordinator, api = entry.runtime_data.coordinator, entry.runtime_data.api
     async_add_devices(
         entry, coordinator, async_add_entities, lambda device: _entities(coordinator, api, device)
+    )
+    entity_platform.async_get_current_platform().async_register_entity_service(
+        SERVICE_SET_SHORT_ABSENCE,
+        {vol.Required(ATTR_DURATION): _short_absence_duration},
+        "async_set_short_absence",
     )
 
 
@@ -385,6 +414,23 @@ class GoodHomeClimate(GoodHomeConfirmMixin, GoodHomeEntity, ClimateEntity):
         self.async_write_ha_state()
 
         await self._async_send_mode(mode, f"preset {preset_mode}")
+
+    async def async_set_short_absence(self, duration: timedelta) -> None:
+        """Short absence for a given time, then the radiator goes back to its mode."""
+        until = _cloud_time(dt_util.utcnow() + duration)
+
+        # Optimistic state: show the new preset right away
+        self._cancel_pending_commands()
+        self._set_pending(preset_mode=PRESET_AWAY)
+        self.async_write_ha_state()
+
+        await self._async_send(
+            lambda: self._api.set_parameters(
+                self._device_id, {"overrideTime": until, "targetMode": SHORT_ABSENCE_MODE}
+            ),
+            lambda: self._target_mode_is(SHORT_ABSENCE_MODE),
+            f"short absence until {until}",
+        )
 
     async def async_will_remove_from_hass(self) -> None:
         if self._debounce_task is not None:

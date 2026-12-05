@@ -179,6 +179,16 @@
           "description": "GoodHome identifier of the radiator (shown in the device info sensor)."
         }
       }
+    },
+    "set_short_absence": {
+      "name": "Set short absence",
+      "description": "Puts the radiator in short absence (eco) for a given time; it then goes back to its previous mode.",
+      "fields": {
+        "duration": {
+          "name": "Duration",
+          "description": "How long the absence lasts (1 minute to 7 days)."
+        }
+      }
     }
   },
   "issues": {

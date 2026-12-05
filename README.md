@@ -92,11 +92,25 @@ A radiator added in the GoodHome app shows up on its own at the next refresh, wi
   - `climate.turn_on` goes back to **Auto**, `climate.turn_off` switches to **Off**
   - Action shown: **Heating** while the radiator draws power (duty cycle > 0), otherwise **Idle**
   - Presets (Comfort, Eco, Manual, Away)
+  - `goodhome.set_short_absence` action: short absence (eco) for a given time, 1 minute to 7 days; the radiator then goes back to its previous mode. The end time shows in the `override_time` attribute
   - Extra attributes:
     - `eco_reason`: `manual` / `absence` / `schedule` / `null`
     - `self_learning_days`: learning progress (0-14)
     - `temperature_range`: `cold` / `medium` / `hot`
     - `temperature_color`: colour code for dashboards
+
+Example: every radiator in short absence for 8 hours
+
+```yaml
+action: goodhome.set_short_absence
+target:
+  entity_id:
+    - climate.salon
+    - climate.bureau
+data:
+  duration:
+    hours: 8
+```
 
 ### Sensors
 - `sensor.xxx_temperature` - Current temperature

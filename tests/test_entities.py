@@ -130,6 +130,57 @@ async def test_climate_temperatures_in_celsius(hass: HomeAssistant, loaded: Fake
     assert hass.config.units.temperature_unit == "°C"
 
 
+async def test_climate_short_absence_for_a_duration(
+    hass: HomeAssistant, loaded: FakeGoodHomeAPI
+) -> None:
+    from datetime import datetime, timedelta, timezone
+
+    climate = entity_id(hass, "climate", "goodhome_climate_d1")
+    before = datetime.now(timezone.utc)
+
+    def apply(device_id, parameters):
+        loaded.devices[0]["state"].update(parameters)
+        return True
+
+    loaded.set_parameters.side_effect = apply
+    await call(hass, DOMAIN, "set_short_absence", climate, duration={"hours": 8})
+
+    loaded.set_parameters.assert_called_once()
+    device_id, parameters = loaded.set_parameters.call_args.args
+    assert device_id == "d1"
+    assert parameters["targetMode"] == 12
+    until = parameters["overrideTime"]
+    assert until.endswith(".000Z")  # same format as the cloud
+    end = datetime.strptime(until, "%Y-%m-%dT%H:%M:%S.000Z").replace(tzinfo=timezone.utc)
+    assert timedelta(hours=8) - timedelta(seconds=1) <= end - before <= timedelta(hours=8, minutes=1)
+    assert hass.states.get(climate).attributes["preset_mode"] == "away"
+
+    await hass.async_block_till_done(wait_background_tasks=True)
+    state = hass.states.get(climate)
+    assert state.attributes["preset_mode"] == "away"  # confirmed by the cloud
+    assert state.attributes["override_time"] == until
+
+
+@pytest.mark.parametrize("duration", [{"seconds": 30}, {"days": 8}, {"hours": 0}])
+async def test_climate_short_absence_rejects_out_of_range(
+    hass: HomeAssistant, loaded: FakeGoodHomeAPI, duration
+) -> None:
+    climate = entity_id(hass, "climate", "goodhome_climate_d1")
+    with pytest.raises(Exception):
+        await call(hass, DOMAIN, "set_short_absence", climate, duration=duration)
+    loaded.set_parameters.assert_not_called()
+
+
+async def test_climate_short_absence_refused_by_cloud(
+    hass: HomeAssistant, loaded: FakeGoodHomeAPI
+) -> None:
+    climate = entity_id(hass, "climate", "goodhome_climate_d1")
+    loaded.set_parameters.return_value = False
+    with pytest.raises(HomeAssistantError):
+        await call(hass, DOMAIN, "set_short_absence", climate, duration="08:00:00")
+    assert hass.states.get(climate).attributes["preset_mode"] == "comfort"  # targetMode 9
+
+
 async def test_climate_eco_after_absence_is_eco_preset(
     hass: HomeAssistant, loaded: FakeGoodHomeAPI
 ) -> None:

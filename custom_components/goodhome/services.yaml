@@ -5,3 +5,17 @@ identify_device:
       example: "5f1c2d3e4a5b6c7d8e9f0a1b"
       selector:
         text:
+
+set_short_absence:
+  target:
+    entity:
+      integration: goodhome
+      domain: climate
+  fields:
+    duration:
+      required: true
+      default:
+        hours: 8
+      example: "08:00:00"
+      selector:
+        duration:

@@ -23,6 +23,7 @@ and this project follows [Semantic Versioning](https://semver.org/).
 - 💾 Lighter database: extra attributes are no longer recorded in the history (still available in templates)
 - 🌐 The thermostat's "Manual" preset is translated
 - ➕ A radiator added in the GoodHome app shows up without reloading the integration; a radiator removed from the account can be deleted from its device page
+- ⏱️ `goodhome.set_short_absence` action: short absence for a chosen time (1 minute to 7 days), e.g. 8 hours on every radiator at once
 - 🔐 Re-login after a GoodHome password change: Home Assistant asks for the new password instead of requiring you to delete and re-add the integration (entities and settings kept)
 
 ### Security
