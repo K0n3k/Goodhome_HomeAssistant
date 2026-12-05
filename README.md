@@ -158,13 +158,13 @@ data:
 | Forced comfort | `forced_comfort` | 9 | Forced comfort, then back to auto |
 | Forced eco | `forced_eco` | 10 | Forced eco, then back to auto |
 | Short absence | `short_absence` | 12 | Short absence (overrideTime) |
-| **Auto eco (absence)** | `eco_auto_absence` | **30** | **Automatic eco after 20+ min without presence** |
-| Auto comfort | `auto_comfort` | 60 | Auto mode, presence period |
-| Auto eco | `auto_eco` | 61 | Auto mode, absence period |
+| **Auto eco (absence)** | `eco_auto_absence` | **30** | **Automatic eco after 20+ min without presence** ² |
+| Auto comfort | `auto_comfort` | 60 | Auto mode, presence period ² |
+| Auto eco | `auto_eco` | 61 | Auto mode, absence period ² |
 | Auto frost protection | `auto_frost` | 4 | Auto mode, energy-saving period at the frost protection temperature ² |
 | Manual | `manual` | 70 | Manual mode (recent firmware) |
 
-² Set by the radiator's schedule (the GoodHome app shows "Energy-saving period"): it shows up in the selector, but cannot be selected. The thermostat shows it as **Auto** with the **Eco** preset and `eco_reason: schedule`.
+² Set by the radiator itself, from its schedule or its presence sensor: these modes show up in the selector, but cannot be selected (GoodHome accepts the command, and the radiator ignores it). To hand a radiator back to its schedule, pick `default` or set the thermostat to **Auto**. Mode 4 is the schedule's energy-saving period at the frost protection temperature (the GoodHome app shows "Energy-saving period"); the thermostat shows it as **Auto** with the **Eco** preset and `eco_reason: schedule`.
 
 ⚠️ Up to version 1.0.0, the options were French labels (`Forcé Confort`…). Automations that use them must switch to the identifiers above.
 

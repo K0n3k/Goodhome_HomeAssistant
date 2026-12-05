@@ -28,8 +28,10 @@ TARGET_MODES = {
     "manual": 70,            # Manual (recent firmware)
 }
 
-# Set by the radiator's schedule: shown, but GoodHome is not asked to switch to them
-READ_ONLY_MODES = frozenset({"auto_frost"})
+# Set by the radiator itself (schedule or presence detection): shown, but never
+# sent. GoodHome accepts the command and the radiator ignores it (seen on a real
+# radiator with 61; ESPHome_GoodHome also treats 60 and 61 as read-only).
+READ_ONLY_MODES = frozenset({"eco_auto_absence", "auto_comfort", "auto_eco", "auto_frost"})
 
 # Reverse mapping, for reading
 TARGET_MODES_REVERSE = {v: k for k, v in TARGET_MODES.items()}
@@ -108,7 +110,8 @@ class GoodHomeTargetModeSelect(GoodHomeConfirmMixin, GoodHomeEntity, SelectEntit
             raise HomeAssistantError(f"Unknown GoodHome target mode: {option}")
         if option in READ_ONLY_MODES:
             raise HomeAssistantError(
-                f"GoodHome target mode {option} is set by the radiator's schedule and cannot be selected"
+                f"GoodHome target mode {option} is set by the radiator itself and cannot be selected; "
+                "use default to go back to the schedule"
             )
 
         mode_value = TARGET_MODES[option]

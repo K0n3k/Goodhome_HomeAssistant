@@ -225,8 +225,8 @@ async def test_select_uses_stable_keys(hass: HomeAssistant, loaded: FakeGoodHome
     assert state.state == "forced_comfort"  # targetMode 9
     assert state.attributes["options"] == TARGET_MODE_OPTIONS
 
-    await call(hass, "select", "select_option", select, option="auto_eco")
-    loaded.set_parameter.assert_called_with("d1", "targetMode", 61)
+    await call(hass, "select", "select_option", select, option="forced_eco")
+    loaded.set_parameter.assert_called_with("d1", "targetMode", 10)
     await hass.async_block_till_done(wait_background_tasks=True)
 
 
@@ -237,18 +237,23 @@ async def test_select_rejects_old_french_labels(hass: HomeAssistant, loaded: Fak
     loaded.set_parameter.assert_not_called()
 
 
-async def test_select_shows_schedule_frost_but_does_not_send_it(
-    hass: HomeAssistant, loaded: FakeGoodHomeAPI
+@pytest.mark.parametrize(
+    ("option", "value"),
+    [("auto_frost", 4), ("eco_auto_absence", 30), ("auto_comfort", 60), ("auto_eco", 61)],
+)
+async def test_select_shows_radiator_modes_but_does_not_send_them(
+    hass: HomeAssistant, loaded: FakeGoodHomeAPI, option, value
 ) -> None:
+    """Modes the radiator sets itself: shown, but GoodHome ignores them when sent."""
     select = entity_id(hass, "select", "goodhome_target_mode_d1")
-    loaded.devices[0]["state"]["targetMode"] = 4
+    loaded.devices[0]["state"]["targetMode"] = value
     await hass.config_entries.async_entries(DOMAIN)[0].runtime_data.coordinator.async_refresh()
-    assert hass.states.get(select).state == "auto_frost"
+    assert hass.states.get(select).state == option
 
     loaded.devices[0]["state"]["targetMode"] = 9
     await hass.config_entries.async_entries(DOMAIN)[0].runtime_data.coordinator.async_refresh()
     with pytest.raises(HomeAssistantError):
-        await call(hass, "select", "select_option", select, option="auto_frost")
+        await call(hass, "select", "select_option", select, option=option)
     loaded.set_parameter.assert_not_called()
     assert hass.states.get(select).state == "forced_comfort"
 
