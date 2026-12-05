@@ -1,4 +1,4 @@
-"""GoodHome Integration pour Home Assistant."""
+"""GoodHome integration for Home Assistant."""
 import logging
 from datetime import timedelta
 
@@ -30,7 +30,7 @@ _LOGGER = logging.getLogger(__name__)
 
 DOMAIN = "goodhome"
 
-# Configuration YAML historique : importée dans une entrée de l'interface au démarrage
+# Legacy YAML configuration: imported into a UI config entry at startup
 CONFIG_SCHEMA = vol.Schema(
     {
         DOMAIN: vol.Schema(
@@ -66,7 +66,7 @@ def _create_coordinator(
         try:
             return await api.get_devices()
         except GoodHomeAuthError as err:
-            # Mot de passe changé : HA propose de saisir le nouveau (flux reauth)
+            # Password changed: HA asks for the new one (reauth flow)
             raise ConfigEntryAuthFailed(f"GoodHome rejected the credentials: {err}") from err
         except GoodHomeError as err:
             raise UpdateFailed(f"Error communicating with GoodHome: {err}") from err
@@ -74,7 +74,7 @@ def _create_coordinator(
     return DataUpdateCoordinator(
         hass,
         _LOGGER,
-        # Obligatoire depuis HA 2026.8 (avant : déduit du contexte, avec un avertissement)
+        # Required since HA 2026.8 (before: inferred from context, with a warning)
         config_entry=entry,
         name=DOMAIN,
         update_method=async_update_data,
@@ -102,7 +102,7 @@ async def _async_identify_device(hass: HomeAssistant, call: ServiceCall) -> None
 
 async def async_setup(hass: HomeAssistant, config: dict) -> bool:
     """Register the service and import a YAML configuration, if any."""
-    # Enregistré ici pour que le service existe aussi avec la configuration par l'interface
+    # Registered here so the service also exists with UI configuration
     async def async_identify_device(call: ServiceCall) -> None:
         await _async_identify_device(hass, call)
 
@@ -111,7 +111,7 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
     )
 
     if DOMAIN in config:
-        # En tâche de fond : l'import se connecte au cloud, inutile de retarder le démarrage
+        # In the background: the import logs in to the cloud, no reason to delay startup
         hass.async_create_background_task(
             _async_import_yaml(hass, config[DOMAIN]), "goodhome yaml import"
         )
@@ -122,7 +122,7 @@ async def _async_import_yaml(hass: HomeAssistant, conf: dict) -> None:
     """Move a YAML configuration into a config entry, then ask to remove the YAML."""
     email, password = conf.get(CONF_EMAIL), conf.get(CONF_PASSWORD)
     if not (email and password):
-        # Jeton seul : impossible à importer, et il expire sans mot de passe
+        # Token only: cannot be imported, and it expires without a password
         _create_yaml_issue(hass, "deprecated_yaml_token")
         return
 
@@ -158,13 +158,13 @@ async def async_setup_entry(hass: HomeAssistant, entry: GoodHomeConfigEntry) -> 
 
     session = async_get_goodhome_session(hass)
 
-    # Priorité à email/password si disponibles
+    # Prefer email/password when available
     if email and password:
         api = GoodHomeAPI(session, None, None, email, password)
         try:
             await api.login()
         except GoodHomeAuthError as err:
-            # HA lance le flux reauth : l'utilisateur saisit son nouveau mot de passe
+            # HA starts the reauth flow: the user enters the new password
             raise ConfigEntryAuthFailed(f"GoodHome rejected the credentials: {err}") from err
         except GoodHomeError as err:
             raise ConfigEntryNotReady(f"Cannot reach GoodHome: {err}") from err
@@ -175,7 +175,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: GoodHomeConfigEntry) -> 
         hass, entry, api, entry.options.get(CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL)
     )
 
-    # Lève ConfigEntryNotReady (HA réessaiera) si le cloud ne répond pas
+    # Raises ConfigEntryNotReady (HA retries) if the cloud does not answer
     await coordinator.async_config_entry_first_refresh()
 
     entry.runtime_data = GoodHomeData(coordinator, api, dict(entry.options))
@@ -196,7 +196,7 @@ def _async_sync_device_versions(hass: HomeAssistant, coordinator: DataUpdateCoor
     for device in coordinator.data or []:
         registered = registry.async_get_device(identifiers={(DOMAIN, device["id"])})
         if registered is None:
-            continue  # créé quand ses entités sont ajoutées
+            continue  # created when its entities are added
         info = goodhome_device_info(device["id"], device["name"], device.get("state"))
         changes = {
             key: info[key]
@@ -223,8 +223,8 @@ async def async_remove_config_entry_device(
 
 async def _async_options_updated(hass: HomeAssistant, entry: GoodHomeConfigEntry) -> None:
     """Reload when the options change (poll interval, radiator power)."""
-    # Le listener se déclenche aussi quand les données changent (reauth),
-    # qui recharge déjà l'entrée de son côté.
+    # The listener also fires when the entry data changes (reauth),
+    # which already reloads the entry on its own.
     if dict(entry.options) != entry.runtime_data.options:
         await hass.config_entries.async_reload(entry.entry_id)
 

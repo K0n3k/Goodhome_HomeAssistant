@@ -1,4 +1,4 @@
-"""Diagnostics (Paramètres → Appareils et services → GoodHome → Télécharger les diagnostics)."""
+"""Diagnostics (Settings → Devices & services → GoodHome → Download diagnostics)."""
 from __future__ import annotations
 
 import time
@@ -10,8 +10,8 @@ from homeassistant.const import CONF_EMAIL, CONF_PASSWORD
 from homeassistant.core import HomeAssistant
 
 
-# Retirés du fichier : identifiants, jetons, et ce qui localise le logement.
-# Le titre de l'entrée et son unique_id contiennent l'email.
+# Removed from the file: credentials, tokens, and anything that locates the home.
+# The entry title and unique_id contain the email.
 TO_REDACT = {
     CONF_EMAIL,
     CONF_PASSWORD,
@@ -60,8 +60,8 @@ async def async_get_config_entry_diagnostics(
 
     last_exception = repr(coordinator.last_exception) if coordinator.last_exception else None
     if last_exception:
-        # Les URL d'erreur contiennent l'identifiant du compte ; les jetons,
-        # par sécurité, au cas où un message d'erreur les reprendrait.
+        # Error URLs contain the account id; the tokens too, as a safety net
+        # in case an error message ever repeats them.
         for secret in (api.user_id, api.token, api.refresh_token):
             if secret:
                 last_exception = last_exception.replace(str(secret), "**REDACTED**")
@@ -75,7 +75,7 @@ async def async_get_config_entry_diagnostics(
                 else None,
                 "last_exception": last_exception,
             },
-            # État de la session, sans le contenu des jetons
+            # Session state, without the token values
             "api": {
                 "has_token": bool(api.token),
                 "has_refresh_token": bool(api.refresh_token),

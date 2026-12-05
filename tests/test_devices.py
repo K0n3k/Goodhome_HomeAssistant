@@ -69,7 +69,7 @@ async def test_new_radiator_appears_without_reload(
     climate = er.async_get(hass).async_get_entity_id("climate", DOMAIN, "goodhome_climate_d3")
     assert hass.states.get(climate).state != "unavailable"
 
-    # Les radiateurs déjà connus ne sont pas ajoutés une seconde fois
+    # Radiators already known are not added a second time
     await refresh(hass, config_entry)
     assert len(entities_of(hass, "d1")) == per_radiator
     assert len(entities_of(hass, "d3")) == per_radiator
@@ -96,7 +96,7 @@ async def test_only_radiators_gone_from_the_account_can_be_deleted(
     hass: HomeAssistant, mock_api: FakeGoodHomeAPI, config_entry: MockConfigEntry
 ) -> None:
     await setup_entry(hass, config_entry)
-    del mock_api.devices[1]  # Bureau supprimé dans l'app GoodHome
+    del mock_api.devices[1]  # Bureau removed in the GoodHome app
     await refresh(hass, config_entry)
 
     assert not await async_remove_config_entry_device(hass, config_entry, device(hass, "d1"))

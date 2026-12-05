@@ -16,8 +16,8 @@ _LOGGER = logging.getLogger(__name__)
 BASE_URL = "https://shkf02.goodhome.com"
 USER_AGENT = "GoodHome/2010301 CFNetwork/3826.600.41 Darwin/24.6.0"
 REQUEST_TIMEOUT = 10
-TOKEN_LIFETIME = 86400  # Le token expire au bout de 24h
-TOKEN_REFRESH_MARGIN = 3600  # Rafraîchir 1h avant l'expiration
+TOKEN_LIFETIME = 86400  # Tokens expire after 24 h
+TOKEN_REFRESH_MARGIN = 3600  # Refresh 1 h before expiry
 
 
 class GoodHomeError(Exception):
@@ -70,7 +70,7 @@ class GoodHomeAPI:
         self.sid = None
         self.token_expiry = None
         self._lock = asyncio.Lock()
-        # Cache pour ETag/Last-Modified (gestion du 304)
+        # ETag/Last-Modified cache (HTTP 304)
         self._cache: dict[str, Any] = {}
         self._etags: dict[str, str] = {}
         self._last_modified: dict[str, str] = {}
@@ -81,7 +81,7 @@ class GoodHomeAPI:
 
     @staticmethod
     def _base_headers() -> dict[str, str]:
-        # Pas d'accept-encoding : aiohttp annonce ce qu'il sait décompresser
+        # No accept-encoding: aiohttp announces what it can decompress
         return {
             "accept": "application/json",
             "user-agent": USER_AGENT,
@@ -121,7 +121,7 @@ class GoodHomeAPI:
         return response
 
     # ------------------------------------------------------------------
-    # Authentification
+    # Authentication
     # ------------------------------------------------------------------
 
     def _is_token_expired(self) -> bool:
@@ -194,7 +194,7 @@ class GoodHomeAPI:
         await self._login_locked()
 
     # ------------------------------------------------------------------
-    # Requêtes
+    # Requests
     # ------------------------------------------------------------------
 
     @staticmethod
@@ -233,14 +233,14 @@ class GoodHomeAPI:
             raise GoodHomeConnectionError("No session id in Socket.io handshake")
         self.sid = text[start + len(marker) : end]
 
-        # Maintenir la connexion
+        # Keep the session alive
         await self._send("GET", f"{base}&t={self._generate_t_param()}&sid={self.sid}", headers=headers)
 
     async def _attempt(self, method, url, json, extra_headers) -> _Response:
         await self._connect_socket()
         headers = {
             **self._base_headers(),
-            # Utilisé par l'app officielle au lieu de Authorization: Bearer
+            # What the official app uses instead of Authorization: Bearer
             "access-token": self.token,
             **(extra_headers or {}),
         }
@@ -307,7 +307,7 @@ class GoodHomeAPI:
             self._last_modified.clear()
 
     # ------------------------------------------------------------------
-    # Lecture
+    # Reading
     # ------------------------------------------------------------------
 
     @staticmethod
@@ -337,7 +337,7 @@ class GoodHomeAPI:
         )
 
     # ------------------------------------------------------------------
-    # Écriture
+    # Writing
     # ------------------------------------------------------------------
 
     async def _patch_state(self, device_id, parameters: dict) -> bool:

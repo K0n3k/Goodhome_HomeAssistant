@@ -9,28 +9,28 @@ from .entity import GoodHomeConfirmMixin, GoodHomeEntity, async_add_devices
 
 _LOGGER = logging.getLogger(__name__)
 
-# Modes targetMode selon ESPHome_GoodHome. Les clés sont stables (automations)
-# et traduites via entity.select.target_mode.state dans translations/*.json.
+# targetMode values, as in ESPHome_GoodHome. Keys are stable (automations)
+# and translated via entity.select.target_mode.state in translations/*.json.
 TARGET_MODES = {
-    "default": 0,            # Provisoire, retour au mode par défaut
-    "manual_comfort": 1,     # Manuel, température confort
-    "manual_eco": 2,         # Manuel, température éco
-    "manual_frost": 3,       # Manuel, température hors-gel
-    "long_absence": 5,       # Absence de longue durée (holidayTimeout)
+    "default": 0,            # Temporary, back to the default mode
+    "manual_comfort": 1,     # Manual, comfort temperature
+    "manual_eco": 2,         # Manual, eco temperature
+    "manual_frost": 3,       # Manual, frost protection temperature
+    "long_absence": 5,       # Long absence (holidayTimeout)
     "override": 8,           # Manuel override
-    "forced_comfort": 9,     # Forcé confort (retour auto)
-    "forced_eco": 10,        # Forcé éco (retour auto)
-    "short_absence": 12,     # Absence de courte durée (overrideTime)
-    "eco_auto_absence": 30,  # Éco automatique après détection d'absence (20+ min)
-    "auto_comfort": 60,      # Mode auto, période de présence
-    "auto_eco": 61,          # Mode auto, période d'absence
-    "manual": 70,            # Manuel (mise à jour récente)
+    "forced_comfort": 9,     # Forced comfort (then back to auto)
+    "forced_eco": 10,        # Forced eco (then back to auto)
+    "short_absence": 12,     # Short absence (overrideTime)
+    "eco_auto_absence": 30,  # Automatic eco after no presence is detected (20+ min)
+    "auto_comfort": 60,      # Auto mode, presence period
+    "auto_eco": 61,          # Auto mode, absence period
+    "manual": 70,            # Manual (recent firmware)
 }
 
-# Mapping inverse pour la lecture
+# Reverse mapping, for reading
 TARGET_MODES_REVERSE = {v: k for k, v in TARGET_MODES.items()}
 
-# Options présentées à l'utilisateur (dans l'ordre logique d'utilisation)
+# Options shown to the user (in a sensible order)
 TARGET_MODE_OPTIONS = [
     "default",
     "manual_comfort",
@@ -65,8 +65,8 @@ class GoodHomeTargetModeSelect(GoodHomeConfirmMixin, GoodHomeEntity, SelectEntit
     _attr_icon = "mdi:target"
     _attr_has_entity_name = True
     _attr_translation_key = "target_mode"
-    # Gardés dans l'état (templates) mais pas dans l'historique : la base
-    # enregistrait ces valeurs, déjà présentes ailleurs, à chaque actualisation.
+    # Kept in the state (templates) but out of the history: the database
+    # recorded these values, already available elsewhere, on every refresh.
     _unrecorded_attributes = frozenset({
         "target_temp", "eco_temp", "comfort_temp", "antifreeze_temp", "override_temp",
         "manual_mode", "self_learning", "occupancy_status",
@@ -84,7 +84,7 @@ class GoodHomeTargetModeSelect(GoodHomeConfirmMixin, GoodHomeEntity, SelectEntit
     @property
     def current_option(self):
         """Return the current selected option."""
-        # Si on a un état optimiste, l'utiliser
+        # Use the optimistic state while a command is pending
         if self._optimistic_state is not None:
             return self._optimistic_state
         
@@ -92,7 +92,7 @@ class GoodHomeTargetModeSelect(GoodHomeConfirmMixin, GoodHomeEntity, SelectEntit
         device = self._get_device()
         if device and device.get("state"):
             target_mode = device["state"].get("targetMode")
-            # Mode inconnu : état « inconnu » plutôt qu'un mode inventé
+            # Unknown mode: report unknown rather than a made-up mode
             return TARGET_MODES_REVERSE.get(target_mode)
         return None
     
@@ -103,7 +103,7 @@ class GoodHomeTargetModeSelect(GoodHomeConfirmMixin, GoodHomeEntity, SelectEntit
 
         mode_value = TARGET_MODES[option]
 
-        # État optimiste : afficher immédiatement le changement dans l'interface
+        # Optimistic state: show the change in the UI right away
         self._async_cancel_confirmation()
         self._optimistic_state = option
         self.async_write_ha_state()

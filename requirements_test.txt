@@ -1,3 +1,3 @@
-# Kit de test des intégrations custom : fixe aussi la version de Home Assistant
-# (2026.2.3) utilisée pour les tests.
+# Test kit for custom integrations: also pins the Home Assistant version
+# (2026.2.3) the tests run against.
 pytest-homeassistant-custom-component==0.13.316

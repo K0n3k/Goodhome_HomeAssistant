@@ -123,7 +123,7 @@ async def test_climate_auto_returns_to_the_schedule(hass: HomeAssistant, loaded:
 
     def apply(device_id, parameters):
         loaded.devices[0]["state"].update(parameters)
-        loaded.devices[0]["state"]["targetMode"] = 61  # le radiateur reprend son planning
+        loaded.devices[0]["state"]["targetMode"] = 61  # the radiator goes back to its schedule
         return True
 
     loaded.set_parameters.side_effect = apply
@@ -132,21 +132,21 @@ async def test_climate_auto_returns_to_the_schedule(hass: HomeAssistant, loaded:
     assert hass.states.get(climate).state == HVACMode.AUTO
 
     await hass.async_block_till_done(wait_background_tasks=True)
-    assert hass.states.get(climate).state == HVACMode.AUTO  # confirmé par le cloud
+    assert hass.states.get(climate).state == HVACMode.AUTO  # confirmed by the cloud
 
 
 @pytest.mark.parametrize(
     ("noprog", "target_mode", "expected"),
     [
-        (False, 61, HVACMode.AUTO),  # planning, période éco
-        (False, 0, HVACMode.AUTO),  # vient de repasser au planning
+        (False, 61, HVACMode.AUTO),  # schedule, eco period
+        (False, 0, HVACMode.AUTO),  # just went back to the schedule
         ("0", 60, HVACMode.AUTO),
         (True, 1, HVACMode.HEAT),
         ("1", 9, HVACMode.HEAT),
-        (False, 3, HVACMode.OFF),  # hors-gel, quel que soit noprog
-        (None, 60, HVACMode.AUTO),  # sans noprog : déduit du mode
+        (False, 3, HVACMode.OFF),  # frost protection, whatever noprog says
+        (None, 60, HVACMode.AUTO),  # without noprog: inferred from the mode
         (None, 9, HVACMode.HEAT),
-        (None, 0, HVACMode.HEAT),  # 0 n'est plus pris pour OFF
+        (None, 0, HVACMode.HEAT),  # 0 is no longer taken for OFF
     ],
 )
 async def test_climate_hvac_mode_from_the_cloud(
@@ -308,7 +308,7 @@ async def test_problem_sensor_ignores_null_fault(hass: HomeAssistant, loaded: Fa
 
 # ---------------------------------------------------------------- recorder and device page
 
-# Seuls attributs encore enregistrés dans l'historique (introuvables ailleurs)
+# The only attributes still recorded in history (not available elsewhere)
 RECORDED = {"eco_reason", "target_mode_value", "fault_code"}
 
 
@@ -367,6 +367,6 @@ async def test_offline_radiator_makes_its_entities_unavailable(
             continue
         state = hass.states.get(entry.entity_id).state
         if entry.unique_id == "goodhome_d1_connectivity":
-            assert state == "off"  # reste disponible pour montrer la déconnexion
+            assert state == "off"  # stays available to show the disconnection
         else:
             assert state == "unavailable", entry.entity_id

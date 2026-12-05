@@ -218,7 +218,7 @@ async def test_calls_are_serialized() -> None:
     api = make_api({"socket.io": [SOCKET], "/state": [Resp(200, {})], "/devices": [DEVICES]}, logged_in=True)
     results = await asyncio.gather(api.set_mode("d1", 1), api.get_devices(), api.set_mode("d1", 2))
     assert results[0] is True and results[2] is True
-    # Chaque appel fait handshake + keep-alive + requête, sans entrelacement
+    # Each call does handshake + keep-alive + request, never interleaved
     methods = [(m, u.rsplit("/", 1)[-1]) for m, u, _ in api._session.calls]
     assert len(methods) == 9
     for i in range(0, 9, 3):

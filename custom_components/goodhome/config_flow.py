@@ -1,4 +1,4 @@
-"""Config flow pour GoodHome integration."""
+"""Config flow for the GoodHome integration."""
 import logging
 from collections.abc import Mapping
 from typing import Any
@@ -65,15 +65,15 @@ class GoodHomeConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             email = user_input[CONF_EMAIL].strip()
             password = user_input[CONF_PASSWORD]
 
-            # Un email ne dépend pas de la casse : Me@x.com et me@x.com sont le même compte.
-            # Les entrées créées avant gardent leur unique_id d'origine, d'où la boucle.
+            # Emails are case-insensitive: Me@x.com and me@x.com are the same account.
+            # Older entries keep their original unique_id, hence the loop.
             await self.async_set_unique_id(email.lower())
             self._abort_if_unique_id_configured()
             for entry in self._async_current_entries(include_ignore=False):
                 if str(entry.data.get(CONF_EMAIL, "")).strip().lower() == email.lower():
                     return self.async_abort(reason="already_configured")
 
-            # Tester la connexion
+            # Test the login
             if error := await self._async_validate_login(email, password):
                 errors["base"] = error
             else:
@@ -85,7 +85,7 @@ class GoodHomeConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                     },
                 )
 
-        # Afficher le formulaire
+        # Show the form
         data_schema = vol.Schema({
             vol.Required(CONF_EMAIL): str,
             vol.Required(CONF_PASSWORD): str,
@@ -131,7 +131,7 @@ class GoodHomeConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             if error := await self._async_validate_login(email, password):
                 errors["base"] = error
             else:
-                # Même entrée : les entités et leurs réglages sont conservés
+                # Same entry: entities and their settings are kept
                 self.hass.config_entries.async_update_entry(
                     entry, data={**entry.data, CONF_PASSWORD: password}
                 )
@@ -157,12 +157,12 @@ class GoodHomeOptionsFlow(config_entries.OptionsFlow):
 
     def __init__(self, config_entry):
         """Initialize options flow."""
-        # Pas self.config_entry : HA le fournit lui-même et refuse qu'on
-        # l'assigne depuis 2025.12. Un autre nom marche sur toutes les versions.
+        # Not self.config_entry: HA provides it and refuses assignment
+        # since 2025.12. Another name works on every version.
         self._entry = config_entry
 
     def _save(self, **changes):
-        # async_create_entry remplace toutes les options : fusionner
+        # async_create_entry replaces all options: merge them
         return self.async_create_entry(title="", data={**self._entry.options, **changes})
 
     async def async_step_init(self, user_input=None):
@@ -206,7 +206,7 @@ class GoodHomeOptionsFlow(config_entries.OptionsFlow):
             if power:
                 overrides[device_id] = power
             else:
-                overrides.pop(device_id, None)  # 0 = revenir à la valeur du modèle
+                overrides.pop(device_id, None)  # 0 = back to the model's value
             return self._save(**{CONF_POWER_OVERRIDES: overrides})
 
         def label(device):
