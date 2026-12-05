@@ -27,7 +27,7 @@ SENSORS = [
     ("comfort_temp", "comfort_temp", _C, _T, None, None),
     ("eco_temp", "eco_temp", _C, _T, None, None),
     ("antifreeze_temp", "antifreeze_temp", _C, _T, None, None),
-    # Taux de chauffe
+    # Heating duty cycle
     ("duty_cycle", "duty_cycle", PERCENTAGE, SensorDeviceClass.POWER_FACTOR, _M, None),
     # Computed: duty cycle × rated power
     ("power_consumption", "power_consumption", "W", SensorDeviceClass.POWER, _M, None),

@@ -370,3 +370,80 @@ async def test_offline_radiator_makes_its_entities_unavailable(
             assert state == "off"  # stays available to show the disconnection
         else:
             assert state == "unavailable", entry.entity_id
+
+
+# ---------------------------------------------------------------- mode entities agree
+
+
+@pytest.fixture
+async def slow_confirm(hass: HomeAssistant, mock_api: FakeGoodHomeAPI, config_entry: MockConfigEntry):
+    """Commands are never confirmed by the cloud, and checking takes forever."""
+    from unittest.mock import patch
+
+    with (
+        patch("custom_components.goodhome.entity.POLLING_INTERVAL", 3600),
+        patch("custom_components.goodhome.climate.DEBOUNCE_DELAY", 3600),
+    ):
+        await setup_entry(hass, config_entry)
+        yield mock_api
+        await hass.config_entries.async_unload(config_entry.entry_id)
+
+
+@pytest.mark.parametrize(
+    ("domain", "service", "unique_id", "data"),
+    [
+        ("select", "select_option", "goodhome_target_mode_d1", {"option": "manual_eco"}),
+        ("switch", "turn_off", "goodhome_d1_noprog", {}),
+    ],
+    ids=["mode-select", "manual-switch"],
+)
+async def test_mode_command_elsewhere_clears_the_thermostat(
+    hass: HomeAssistant, slow_confirm: FakeGoodHomeAPI, domain, service, unique_id, data
+) -> None:
+    """The thermostat kept showing its own pending preset for up to 40 s."""
+    climate = entity_id(hass, "climate", "goodhome_climate_d1")
+    await call(hass, "climate", "set_preset_mode", climate, preset_mode="eco")
+    assert hass.states.get(climate).attributes["preset_mode"] == "eco"  # pending
+
+    await call(hass, domain, service, entity_id(hass, domain, unique_id), **data)
+    assert hass.states.get(climate).attributes["preset_mode"] == "comfort"  # cloud: targetMode 9
+
+
+async def test_thermostat_mode_clears_the_mode_select(
+    hass: HomeAssistant, slow_confirm: FakeGoodHomeAPI
+) -> None:
+    select = entity_id(hass, "select", "goodhome_target_mode_d1")
+    await call(hass, "select", "select_option", select, option="manual_eco")
+    assert hass.states.get(select).state == "manual_eco"  # pending
+
+    await call(hass, "climate", "set_hvac_mode", entity_id(hass, "climate", "goodhome_climate_d1"), hvac_mode=HVACMode.OFF)
+    assert hass.states.get(select).state == "forced_comfort"  # cloud: targetMode 9
+
+
+async def test_mode_picked_after_a_temperature_is_not_undone(
+    hass: HomeAssistant, slow_confirm: FakeGoodHomeAPI
+) -> None:
+    """A temperature still in its debounce used to land later and undo the new mode."""
+    climate = entity_id(hass, "climate", "goodhome_climate_d1")
+    await call(hass, "climate", "set_temperature", climate, temperature=21)
+    await call(hass, "select", "select_option", entity_id(hass, "select", "goodhome_target_mode_d1"), option="manual_eco")
+
+    state = hass.states.get(climate)
+    assert state.attributes["temperature"] == 20.0  # pending 21 dropped
+    climate_entity = hass.data["climate"].get_entity(climate)
+    assert climate_entity._debounce_task is None
+    slow_confirm.set_temperature.assert_not_called()
+
+
+# ---------------------------------------------------------------- cloud booleans
+
+
+async def test_string_booleans_from_the_cloud(hass: HomeAssistant, loaded: FakeGoodHomeAPI) -> None:
+    """The cloud may send "0"/"1": bool("0") is True."""
+    loaded.devices[0]["state"]["selfLearningImprove"] = "0"
+    loaded.devices[1]["connected"] = "0"
+    await refresh(hass)
+
+    assert hass.states.get(entity_id(hass, "binary_sensor", "goodhome_d1_self_learning_improve")).state == "off"
+    assert hass.states.get(entity_id(hass, "climate", "goodhome_climate_d2")).state == "unavailable"
+    assert hass.states.get(entity_id(hass, "binary_sensor", "goodhome_d2_connectivity")).state == "off"

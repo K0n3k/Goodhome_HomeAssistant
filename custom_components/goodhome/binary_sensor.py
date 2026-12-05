@@ -9,14 +9,14 @@ from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant
 
 from .const import DOMAIN
-from .entity import GoodHomeEntity, async_add_devices
+from .entity import GoodHomeEntity, as_bool, async_add_devices
 
 _LOGGER = logging.getLogger(__name__)
 
 # (type, translation key, device class)
 BINARY_SENSORS = [
     ("connectivity", "connectivity", BinarySensorDeviceClass.CONNECTIVITY),
-    ("self_learning_improve", "self_learning_improve", None),  # Lecture seule
+    ("self_learning_improve", "self_learning_improve", None),  # Read only
     ("problem", "problem", BinarySensorDeviceClass.PROBLEM),  # faultSystem
 ]
 
@@ -65,10 +65,10 @@ class GoodHomeBinarySensor(GoodHomeEntity, BinarySensorEntity):
         device = self._get_device()
         if device:
             if self._sensor_type == "connectivity":
-                return device.get("connected", False)
+                return as_bool(device.get("connected")) is True
             elif self._sensor_type == "self_learning_improve":
                 if device.get("state"):
-                    return device["state"].get("selfLearningImprove", False)
+                    return as_bool(device["state"].get("selfLearningImprove")) is True
             elif self._sensor_type == "problem":
                 if device.get("state"):
                     # null or missing = no fault

@@ -15,8 +15,8 @@ _LOGGER = logging.getLogger(__name__)
 SWITCHES = [
     ("window", "window", "mdi:window-open-variant"),  # Open window detection
     ("occupancyStatus", "occupancy_status", "mdi:account-check"),  # Presence sensor
-    ("selfLearning", "self_learning", "mdi:school"),  # Auto-apprentissage
-    ("noprog", "manual_mode", "mdi:hand-back-right"),  # Mode manuel
+    ("selfLearning", "self_learning", "mdi:school"),  # Self-learning
+    ("noprog", "manual_mode", "mdi:hand-back-right"),  # Manual mode
 ]
 
 
@@ -52,6 +52,8 @@ class GoodHomeSwitch(GoodHomeConfirmMixin, GoodHomeEntity, SwitchEntity):
         self._attr_has_entity_name = True
         self._attr_unique_id = f"goodhome_{device['id']}_{parameter_name}"
         self._attr_icon = icon
+        # Manual mode (noprog) decides between the thermostat's Heat and Auto
+        self._controls_mode = parameter_name == "noprog"
         # No assumed_state, to get a real toggle (like Hue)
         # The optimistic state is handled separately
         self._optimistic_state = None  # Temporary local state
@@ -86,9 +88,13 @@ class GoodHomeSwitch(GoodHomeConfirmMixin, GoodHomeEntity, SwitchEntity):
     def _clear_optimistic_state(self):
         self._optimistic_state = None
 
+    _async_drop_pending = _clear_optimistic_state
+
     async def _async_set_state(self, value: bool):
         """Send the new state, show it at once and confirm it in the background."""
         self._async_cancel_confirmation()
+        if self._controls_mode:
+            self._async_announce_mode_command()
         self._optimistic_state = value
         self.async_write_ha_state()
 

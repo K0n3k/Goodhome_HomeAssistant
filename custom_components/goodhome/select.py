@@ -17,7 +17,7 @@ TARGET_MODES = {
     "manual_eco": 2,         # Manual, eco temperature
     "manual_frost": 3,       # Manual, frost protection temperature
     "long_absence": 5,       # Long absence (holidayTimeout)
-    "override": 8,           # Manuel override
+    "override": 8,           # Manual, override temperature
     "forced_comfort": 9,     # Forced comfort (then back to auto)
     "forced_eco": 10,        # Forced eco (then back to auto)
     "short_absence": 12,     # Short absence (overrideTime)
@@ -65,6 +65,7 @@ class GoodHomeTargetModeSelect(GoodHomeConfirmMixin, GoodHomeEntity, SelectEntit
     _attr_icon = "mdi:target"
     _attr_has_entity_name = True
     _attr_translation_key = "target_mode"
+    _controls_mode = True
     # Kept in the state (templates) but out of the history: the database
     # recorded these values, already available elsewhere, on every refresh.
     _unrecorded_attributes = frozenset({
@@ -88,7 +89,7 @@ class GoodHomeTargetModeSelect(GoodHomeConfirmMixin, GoodHomeEntity, SelectEntit
         if self._optimistic_state is not None:
             return self._optimistic_state
         
-        # Sinon, lire depuis l'API
+        # Otherwise, read the cloud state
         device = self._get_device()
         if device and device.get("state"):
             target_mode = device["state"].get("targetMode")
@@ -105,6 +106,7 @@ class GoodHomeTargetModeSelect(GoodHomeConfirmMixin, GoodHomeEntity, SelectEntit
 
         # Optimistic state: show the change in the UI right away
         self._async_cancel_confirmation()
+        self._async_announce_mode_command()
         self._optimistic_state = option
         self.async_write_ha_state()
 
@@ -126,6 +128,8 @@ class GoodHomeTargetModeSelect(GoodHomeConfirmMixin, GoodHomeEntity, SelectEntit
 
     def _clear_optimistic_state(self):
         self._optimistic_state = None
+
+    _async_drop_pending = _clear_optimistic_state
 
     @property
     def extra_state_attributes(self):
